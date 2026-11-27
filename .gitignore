@@ -11,3 +11,8 @@
 .vscode/
 
 *.log
+
+# Native library stuff.
+natives/stage/
+natives/.work/
+natives/nupkg/
