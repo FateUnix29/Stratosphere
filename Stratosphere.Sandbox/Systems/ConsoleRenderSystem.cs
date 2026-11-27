@@ -8,9 +8,7 @@ namespace Stratosphere.Sandbox;
 [ParallelSystem(Reads=[typeof(PositionComponent), typeof(FacingComponent), typeof(GlyphComponent), typeof(HealthComponent), typeof(ItemComponent), typeof(TagsComponent)])]
 public sealed class ConsoleRenderSystem : EntitySystem
 {
-    private GameStateSystem _state = null!;
-
-    public override void Initialize() => _state = World.GetSystem<GameStateSystem>();
+    [Dependency] private readonly GameStateSystem _state = default!;
 
     public string Render()
     {
@@ -28,8 +26,8 @@ public sealed class ConsoleRenderSystem : EntitySystem
                 order[y,x] = int.MinValue;
             }
 
-        if (World.TryGet<PositionComponent>(_state.Player, out var playerPos)
-            && World.TryGet<FacingComponent>(_state.Player, out var facing))
+        if (TryComp<PositionComponent>(_state.Player, out var playerPos)
+            && TryComp<FacingComponent>(_state.Player, out var facing))
         {
             int fx = playerPos.X + facing.X, fy = playerPos.Y + facing.Y;
             if (_state.InBounds(fx, fy))
@@ -39,7 +37,7 @@ public sealed class ConsoleRenderSystem : EntitySystem
             }
         }
 
-        foreach (var (entity, position, glyph) in World.Query<PositionComponent, GlyphComponent>())
+        foreach (var (entity, position, glyph) in Query<PositionComponent, GlyphComponent>())
         {
             if (!_state.InBounds(position.X, position.Y) || IsHidden(entity)) continue;
             if (glyph.DrawOrder >= order[position.Y, position.X])
@@ -57,7 +55,7 @@ public sealed class ConsoleRenderSystem : EntitySystem
         }
 
         text.Append('\n');
-        if (World.TryGet<HealthComponent>(_state.Player, out var health))
+        if (TryComp<HealthComponent>(_state.Player, out var health))
             text.Append($"HP {Math.Ceiling(health.Hp)}/{health.MaxHp}   ");
         text.Append($"Tick {World.CurTick}\n");
         text.Append("WASD to move, E to pick up or use, Q to drop, and Esc to quit.\n");
@@ -69,7 +67,7 @@ public sealed class ConsoleRenderSystem : EntitySystem
     }
 
     private bool IsHidden(EntityUid entity)
-        => World.TryGet<TagsComponent>(entity, out var tags)
+        => TryComp<TagsComponent>(entity, out var tags)
         && tags.Tags.TryGetValue("doNotRenderIfHeld", out var hide)
-        && World.TryGet<ItemComponent>(entity, out var item) && item.Hand.IsValid();
+        && TryComp<ItemComponent>(entity, out var item) && item.Hand.IsValid();
 }

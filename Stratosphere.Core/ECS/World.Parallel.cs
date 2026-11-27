@@ -41,7 +41,7 @@ public sealed partial class World
             );
     }
 
-    private void CheckAccess(Type component)
+    internal void CheckAccess(Type component)
     {
         if (!CheckSystemAccess) return;
 
@@ -84,7 +84,7 @@ public sealed partial class World
     private void ReturnBuffer(CommandBuffer buffer)
     { buffer.Clear(); lock (_bufferPool) _bufferPool.Push(buffer); }
 
-    private void RunChunked(int count, int chunkSize, CommandBuffer? into, Action<int, int, CommandBuffer?> body)
+    internal void RunChunked(int count, int chunkSize, CommandBuffer? into, Action<int, int, CommandBuffer?> body)
     {
         if (count == 0) return;
         if (chunkSize < 1) chunkSize = 1;
@@ -135,66 +135,5 @@ public sealed partial class World
                 ReturnBuffer(buffer);
             }
         }
-    }
-
-    internal void ParallelForEach<T>(Action<EntityUid, T> body, int chunkSize) where T : class, IComponent
-        => ParallelForEachCore<T>(null, chunkSize, (store, start, end, _) =>
-        {
-            for (int i = start; i < end; i++) body(store.OwnerAt(i), store.ComponentAt(i));
-        });
-
-    internal void ParallelForEach<T>(Action<EntityUid, T, CommandBuffer> body, CommandBuffer into, int chunkSize) where T : class, IComponent
-        => ParallelForEachCore<T>(into, chunkSize, (store, start, end, commands) =>
-        {
-            for (int i = start; i < end; i++) body(store.OwnerAt(i), store.ComponentAt(i), commands!);
-        });
-
-    private void ParallelForEachCore<T>(CommandBuffer? into, int chunkSize, Action<ComponentStore<T>, int, int, CommandBuffer?> chunk) where T : class, IComponent
-    {
-        CheckAccess(typeof(T));
-        if (!_stores.TryGetValue(typeof(T), out var found)) return;
-
-        var store = (ComponentStore<T>) found;
-        int version = store.Version;
-
-        RunChunked(store.Count, chunkSize, into, (start, end, commands) => chunk(store, start, end, commands));
-
-        if (store.Version != version) throw QueryModified<T>();
-    }
-
-    internal void ParallelForEach<T1, T2>(Action<EntityUid, T1, T2> body, int chunkSize)
-        where T1 : class, IComponent where T2 : class, IComponent
-        => ParallelForEachCore<T1, T2>(null, chunkSize, (entity, a, b, _) => body(entity, a, b));
-
-    internal void ParallelForEach<T1, T2>(Action<EntityUid, T1, T2, CommandBuffer> body, CommandBuffer into, int chunkSize)
-        where T1 : class, IComponent where T2 : class, IComponent
-        => ParallelForEachCore<T1, T2>(into, chunkSize, (entity, a, b, commands) => body(entity, a, b, commands!));
-
-    private void ParallelForEachCore<T1, T2>(CommandBuffer? into, int chunkSize, Action<EntityUid, T1, T2, CommandBuffer?> each)
-        where T1 : class, IComponent where T2 : class, IComponent
-    {
-        CheckAccess(typeof(T1));
-        CheckAccess(typeof(T2));
-        if (!_stores.TryGetValue(typeof(T1), out var found1) || !_stores.TryGetValue(typeof(T2), out var found2)) return;
-
-        var first = (ComponentStore<T1>) found1;
-        var second = (ComponentStore<T2>) found2;
-        int version1 = first.Version, version2 = second.Version;
-
-        /* Walk whoever's shorter, look up the other one. Looking up is merely a read... Thread-safe. */
-        if (first.Count <= second.Count)
-            RunChunked(first.Count, chunkSize, into, (start, end, commands) =>
-            {
-                for (int i = start; i < end; i++)
-                    if (second.TryGet(first.OwnerAt(i), out var b)) each(first.OwnerAt(i), first.ComponentAt(i), b, commands);
-            });
-        else
-            RunChunked(second.Count, chunkSize, into, (start, end, commands) =>
-            {
-                for (int i = start; i < end; i++)
-                    if (first.TryGet(second.OwnerAt(i), out var a)) each(second.OwnerAt(i), a, second.ComponentAt(i), commands);
-            });
-
-        if (first.Version != version1 || second.Version != version2) throw QueryModified<T1>();
     }
 }

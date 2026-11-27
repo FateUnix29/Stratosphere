@@ -11,15 +11,14 @@ namespace Stratosphere.Rendering.Systems;
 [RegisterSystem]
 public sealed class SpriteSystem : EntitySystem
 {
-    private TransformSystem _transforms = null!;
-    public override void Initialize() => _transforms = World.GetSystem<TransformSystem>();
+    [Dependency] private readonly TransformSystem _transforms = default!;
 
     public void Extract(ViewPacket packet, ITextureProvider? textures)
     {
         ref readonly RenderView view = ref packet.View;
         var frustum = Frustum.FromMatrix(view.ViewProjection);
 
-        foreach (var (uid, sprite, _) in World.Query<SpriteComponent, TransformComponent>())
+        foreach (var (uid, sprite) in Query<SpriteComponent>().With<TransformComponent>())
         {
             if (!sprite.Visible || (sprite.Mask & view.Mask) == RenderMask.None) continue;
 

@@ -12,9 +12,7 @@ public sealed class TextSystem : EntitySystem
 {
     private const int TextLayer = 1 << 20;
     private readonly TextLayouter _layouter = new();
-    private TransformSystem _transforms = null!;
-
-    public override void Initialize() => _transforms = World.GetSystem<TransformSystem>();
+    [Dependency] private readonly TransformSystem _transforms = default!;
 
     public Vector2 Measure(TextComponent text, IFontProvider? fonts)
     {
@@ -27,7 +25,7 @@ public sealed class TextSystem : EntitySystem
         ref readonly RenderView view = ref packet.View;
         var frustum = Frustum.FromMatrix(view.ViewProjection);
 
-        foreach (var (uid, text, _) in World.Query<TextComponent, TransformComponent>())
+        foreach (var (uid, text) in Query<TextComponent>().With<TransformComponent>())
         {
             if (!text.Visible || (text.Mask & view.Mask) == RenderMask.None) continue;
             if (!TryLayout(text, fonts, out var font)) continue;

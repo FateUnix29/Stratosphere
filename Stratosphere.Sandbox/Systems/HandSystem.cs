@@ -6,13 +6,11 @@ namespace Stratosphere.Sandbox;
 [RegisterSystem, ParallelSystem(Reads=[typeof(PlayerComponent), typeof(ItemComponent), typeof(FacingComponent)], Writes=[typeof(PositionComponent)])]
 public sealed class HandSystem : EntitySystem
 {
-    private GameStateSystem _state = null!;
-    private CellIndexSystem _cells = null!;
+    [Dependency] private readonly GameStateSystem _state = default!;
+    [Dependency] private readonly CellIndexSystem _cells = default!;
 
     public override void Initialize()
     {
-        _state = World.GetSystem<GameStateSystem>();
-        _cells = World.GetSystem<CellIndexSystem>();
         SubscribeLocalEvent<PlayerComponent, UseEvent>(OnUse);
         SubscribeLocalEvent<PlayerComponent, DropEvent>(OnDrop);
     }
@@ -20,7 +18,7 @@ public sealed class HandSystem : EntitySystem
     public bool TryFrontCell(EntityUid holder, out int x, out int y)
     {
         x = y = 0;
-        if (!World.TryGet<PositionComponent>(holder, out var position) || !World.TryGet<FacingComponent>(holder, out var facing))
+        if (!TryComp<PositionComponent>(holder, out var position) || !TryComp<FacingComponent>(holder, out var facing))
             return false;
 
         x = position.X + facing.X;
@@ -28,36 +26,38 @@ public sealed class HandSystem : EntitySystem
         return _state.InBounds(x, y);
     }
 
-    private void OnUse(EntityUid uid, PlayerComponent player, ref UseEvent args)
+    private void OnUse(Entity<PlayerComponent> ent, ref UseEvent args)
     {
+        var player = ent.Comp;
         if (player.HeldItem.IsValid())
         {
-            var swing = new SwingEvent { User = uid };
+            var swing = new SwingEvent { User = ent };
             Commands.Raise(player.HeldItem, swing);
 
-            var toss = new ThrowEvent { User = uid };
+            var toss = new ThrowEvent { User = ent };
             Commands.Raise(player.HeldItem, toss);
             return;
         }
 
-        if (!TryFrontCell(uid, out var x, out var y)) return;
+        if (!TryFrontCell(ent, out var x, out var y)) return;
 
         foreach (var candidate in _cells.At(x, y))
         {
-            if (!World.TryGet<ItemComponent>(candidate, out var item)) continue;
+            if (!TryComp<ItemComponent>(candidate, out var item)) continue;
 
             player.HeldItem = candidate;
-            item.Hand = uid;
+            item.Hand = ent;
             _cells.Invalidate();
             return;
         }
     }
 
-    private void OnDrop(EntityUid uid, PlayerComponent player, ref DropEvent args)
+    private void OnDrop(Entity<PlayerComponent> ent, ref DropEvent args)
     {
+        var player = ent.Comp;
         if (!player.HeldItem.IsValid()) return;
 
-        if (World.TryGet<ItemComponent>(player.HeldItem, out var item))
+        if (TryComp<ItemComponent>(player.HeldItem, out var item))
             item.Hand = EntityUid.INVALID;
 
         player.HeldItem = EntityUid.INVALID;
@@ -66,10 +66,10 @@ public sealed class HandSystem : EntitySystem
 
     public override void Update(float deltaTime)
     {
-        foreach (var (holder, player) in World.Query<PlayerComponent>())
+        foreach (var (holder, player) in Query<PlayerComponent>())
         {
             if (player.HeldItem.IsValid()
-                && World.TryGet<PositionComponent>(player.HeldItem, out var itemPosition)
+                && TryComp<PositionComponent>(player.HeldItem, out var itemPosition)
                 && TryFrontCell(holder, out var x, out var y))
             {
                 itemPosition.X = x;

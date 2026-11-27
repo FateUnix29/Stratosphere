@@ -7,13 +7,12 @@ namespace Stratosphere.Sandbox;
 [ParallelSystem(Reads=[typeof(EnemyComponent), typeof(PositionComponent)])]
 public sealed class EnemyAISystem : EntitySystem
 {
-    private GameStateSystem _state = null!;
-    public override void Initialize() => _state = World.GetSystem<GameStateSystem>();
+    [Dependency] private readonly GameStateSystem _state = default!;
     public override void Update(float deltaTime)
     {
-        if (!World.TryGet<PositionComponent>(_state.Player, out var target)) return;
+        if (!TryComp<PositionComponent>(_state.Player, out var target)) return;
 
-        foreach (var (enemyUid, enemy, pos) in World.Query<EnemyComponent, PositionComponent>().ToArray())
+        foreach (var (enemyUid, enemy, pos) in Query<EnemyComponent, PositionComponent>().ToArray())
         {
             int dx = Math.Sign(target.X - pos.X);
             int dy = Math.Sign(target.Y - pos.Y);
@@ -60,8 +59,8 @@ public sealed class EnemySpawnSystem : EntitySystem
             int y = _state.Rng.Next(_state.SizeY);
             if (_cells.SolidAt(x, y).IsValid()) continue;
 
-            var enemy = World.Spawn("enemy");
-            var position = World.Get<PositionComponent>(enemy);
+            var enemy = Spawn("enemy");
+            var position = Comp<PositionComponent>(enemy);
             position.X = x; position.Y = y;
             _cells.Invalidate();
             return;

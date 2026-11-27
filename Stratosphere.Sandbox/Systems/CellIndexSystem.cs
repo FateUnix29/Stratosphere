@@ -24,7 +24,7 @@ public sealed class CellIndexSystem : EntitySystem
     public EntityUid SolidAt(int x, int y, EntityUid ignore = default)
     {
         foreach (var ent in At(x, y))
-            if (ent != ignore && World.Has<SolidComponent>(ent))
+            if (ent != ignore && HasComp<SolidComponent>(ent))
                 return ent;
 
         return EntityUid.INVALID;
@@ -35,9 +35,9 @@ public sealed class CellIndexSystem : EntitySystem
         if (_valid && _builtAt == World.CurTick) return;
 
         _cells.Clear();
-        foreach (var (ent, pos) in World.Query<PositionComponent>())
+        foreach (var (ent, pos) in Query<PositionComponent>())
         {
-            if (World.TryGet<ItemComponent>(ent, out var item) && item.Hand.IsValid()) continue;
+            if (TryComp<ItemComponent>(ent, out var item) && item.Hand.IsValid()) continue;
             if (!_cells.TryGetValue((pos.X, pos.Y), out var list))
                 _cells.Add((pos.X, pos.Y), list = new List<EntityUid>());
             list.Add(ent);

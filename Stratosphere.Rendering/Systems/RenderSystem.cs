@@ -14,17 +14,10 @@ public sealed class RenderSystem : EntitySystem
     public ITextureProvider? Textures { get; set; }
     public IFontProvider? Fonts { get; set; }
 
-    private TransformSystem _transforms = null!;
-    private SpriteSystem _sprites = null!;
-    private TextSystem _text = null!;
+    [Dependency] private readonly TransformSystem _transforms = default!;
+    [Dependency] private readonly SpriteSystem _sprites = default!;
+    [Dependency] private readonly TextSystem _text = default!;
     private readonly List<(int Order, EntityUid Uid, CameraComponent Camera)> _cameras = new();
-
-    public override void Initialize()
-    {
-        _transforms = World.GetSystem<TransformSystem>();
-        _sprites = World.GetSystem<SpriteSystem>();
-        _text = World.GetSystem<TextSystem>();
-    }
 
     public void BuildFrame(RenderFrame frame)
     {
@@ -33,8 +26,8 @@ public sealed class RenderSystem : EntitySystem
         frame.Clear();
         _cameras.Clear();
 
-        foreach (var (uid, camera) in World.Query<CameraComponent>())
-            if (camera.Enabled && World.Has<TransformComponent>(uid))
+        foreach (var (uid, camera) in Query<CameraComponent>())
+            if (camera.Enabled && HasComp<TransformComponent>(uid))
                 _cameras.Add((camera.Order, uid, camera));
 
         _cameras.Sort(static (a,b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : a.Uid.CompareTo(b.Uid));

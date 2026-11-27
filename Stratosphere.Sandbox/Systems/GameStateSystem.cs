@@ -29,13 +29,13 @@ public sealed class GameStateSystem : EntitySystem
     public override void Initialize()
         => SubscribeLocalEvent<PlayerComponent, DeathEvent>(OnPlayerDeath);
 
-    private void OnPlayerDeath(EntityUid uid, PlayerComponent player, ref DeathEvent args) => Running = false;
+    private void OnPlayerDeath(Entity<PlayerComponent> ent, ref DeathEvent args) => Running = false;
     public void Quit() => Running = false;
     public bool InBounds(int x, int y) => x >= 0 && x < SizeX && y >= 0 && y < SizeY;
     public void ClearInspect() => InspectName = InspectDesc = "";
     public void Inspect(EntityUid entity)
     {
-        InspectName = World.NameOf(entity);
-        InspectDesc = World.TryGet<MetadataComponent>(entity, out var meta) ? meta.EntityDescription : "";
+        InspectName = Name(entity);
+        InspectDesc = TryComp<MetadataComponent>(entity, out var meta) ? meta.EntityDescription : "";
     }
 }

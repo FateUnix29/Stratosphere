@@ -68,6 +68,6 @@ internal sealed class ComponentEventSubscription<TComp, TEvent> : EventSubscript
 	public override void Invoke(World world, EntityUid entity, ref TEvent args)
 	{
 		if (world.TryGet<TComp>(entity, out var component))
-			_handler(entity, component, ref args);
+			_handler(new Entity<TComp>(entity, component), ref args);
 	}
 }

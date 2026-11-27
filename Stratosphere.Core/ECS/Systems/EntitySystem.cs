@@ -22,23 +22,82 @@ public abstract partial class EntitySystem : IEntitySystem
 	protected CommandBuffer Commands => CommandsBuffer;
 
 	/// <summary>
-	/// Runs <paramref name="body"/> for every entity with a T, spread across the threads. Only touch the entity you're given.
+	/// Every entity that has these components, together as a pair. Loop over, add <c>.With&lt;T&gt;()</c> and <c>.Without&lt;T&gt;()</c> to narrow your search down.
+	/// See <see cref="ComponentQuery{T1}"/>.
 	/// </summary>
-	protected void ParallelForEach<T>(Action<EntityUid, T> body, int chunkSize = 64) where T : class, IComponent
-		=> World.ParallelForEach(body, chunkSize);
+	protected ComponentQuery<T1> Query<T1>()
+		where T1 : class, IComponent
+		=> World.Query<T1>();
 
-	protected void ParallelForEach<T>(Action<EntityUid, T, CommandBuffer> body, int chunkSize = 64) where T : class, IComponent
-		=> World.ParallelForEach(body, Commands, chunkSize);
-
-	protected void ParallelForEach<T1, T2>(Action<EntityUid, T1, T2> body, int chunkSize = 64)
+	protected ComponentQuery<T1, T2> Query<T1, T2>()
 		where T1 : class, IComponent
 		where T2 : class, IComponent
-		=> World.ParallelForEach(body, chunkSize);
+		=> World.Query<T1, T2>();
 
-	protected void ParallelForEach<T1, T2>(Action<EntityUid, T1, T2, CommandBuffer> body, int chunkSize = 64)
+	protected ComponentQuery<T1, T2, T3> Query<T1, T2, T3>()
 		where T1 : class, IComponent
 		where T2 : class, IComponent
-		=> World.ParallelForEach(body, Commands, chunkSize);
+		where T3 : class, IComponent
+		=> World.Query<T1, T2, T3>();
+
+	protected ComponentQuery<T1, T2, T3, T4> Query<T1, T2, T3, T4>()
+		where T1 : class, IComponent
+		where T2 : class, IComponent
+		where T3 : class, IComponent
+		where T4 : class, IComponent
+		=> World.Query<T1, T2, T3, T4>();
+
+	/// <summary>
+	/// Runs <paramref name="body"/> for every entity the query matches, spread across all the threads. Only touch the specific entity you're given.
+	/// Whatever the body does to the World must go through the CommandBuffer due to the parallelism.
+	/// </summary>
+	protected void ParallelForEach<T1>(ComponentQuery<T1> query, Action<Entity<T1>> body, int chunkSize = 64)
+		where T1 : class, IComponent
+		=> query.RunParallel(chunkSize, null, (entity, _) => body(entity));
+
+	/// <inheritdoc cref="ParallelForEach{T1}(ComponentQuery{T1}, Action{Entity{T1}}, int)"/>
+	protected void ParallelForEach<T1>(ComponentQuery<T1> query, Action<Entity<T1>, CommandBuffer> body, int chunkSize = 64)
+		where T1 : class, IComponent
+		=> query.RunParallel(chunkSize, Commands, (entity, commands) => body(entity, commands!));
+
+	protected void ParallelForEach<T1, T2>(ComponentQuery<T1, T2> query, Action<Entity<T1, T2>> body, int chunkSize = 64)
+		where T1 : class, IComponent
+		where T2 : class, IComponent
+		=> query.RunParallel(chunkSize, null, (entity, _) => body(entity));
+
+	/// <inheritdoc cref="ParallelForEach{T1}(ComponentQuery{T1}, Action{Entity{T1}}, int)"/>
+	protected void ParallelForEach<T1, T2>(ComponentQuery<T1, T2> query, Action<Entity<T1, T2>, CommandBuffer> body, int chunkSize = 64)
+		where T1 : class, IComponent
+		where T2 : class, IComponent
+		=> query.RunParallel(chunkSize, Commands, (entity, commands) => body(entity, commands!));
+
+	protected void ParallelForEach<T1, T2, T3>(ComponentQuery<T1, T2, T3> query, Action<Entity<T1, T2, T3>> body, int chunkSize = 64)
+		where T1 : class, IComponent
+		where T2 : class, IComponent
+		where T3 : class, IComponent
+		=> query.RunParallel(chunkSize, null, (entity, _) => body(entity));
+
+	/// <inheritdoc cref="ParallelForEach{T1}(ComponentQuery{T1}, Action{Entity{T1}}, int)"/>
+	protected void ParallelForEach<T1, T2, T3>(ComponentQuery<T1, T2, T3> query, Action<Entity<T1, T2, T3>, CommandBuffer> body, int chunkSize = 64)
+		where T1 : class, IComponent
+		where T2 : class, IComponent
+		where T3 : class, IComponent
+		=> query.RunParallel(chunkSize, Commands, (entity, commands) => body(entity, commands!));
+
+	protected void ParallelForEach<T1, T2, T3, T4>(ComponentQuery<T1, T2, T3, T4> query, Action<Entity<T1, T2, T3, T4>> body, int chunkSize = 64)
+ 		where T1 : class, IComponent
+ 		where T2 : class, IComponent
+		where T3 : class, IComponent
+		where T4 : class, IComponent
+		=> query.RunParallel(chunkSize, null, (entity, _) => body(entity));
+
+	/// <inheritdoc cref="ParallelForEach{T1}(ComponentQuery{T1}, Action{Entity{T1}}, int)"/>
+	protected void ParallelForEach<T1, T2, T3, T4>(ComponentQuery<T1, T2, T3, T4> query, Action<Entity<T1, T2, T3, T4>, CommandBuffer> body, int chunkSize = 64)
+ 		where T1 : class, IComponent
+ 		where T2 : class, IComponent
+		where T3 : class, IComponent
+		where T4 : class, IComponent
+		=> query.RunParallel(chunkSize, Commands, (entity, commands) => body(entity, commands!));
 
 	protected Sawmill Log => _log ??= World.Logs.GetSawmill(GetType().Name);
 

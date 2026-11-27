@@ -8,6 +8,10 @@ namespace Stratosphere.Core.ECS.Events;
 /// </summary>
 public interface IEvent { }
 
-public delegate void ComponentEventHandler<TComp, TEvent>(EntityUid uid, TComp component, ref TEvent args)
+/// <summary>
+/// Handles an event aimed at an entity with a TComp. The entity and component arrive together due to Entity<T>.
+/// <c>args</c> is by reference, meaning it is, at least to some extent, mutable. The changes will be seen by whatever raised the event and the handlers after, which is the important part.
+/// </summary>
+public delegate void ComponentEventHandler<TComp, TEvent>(Entity<TComp> ent, ref TEvent args)
     where TComp : class, IComponent
     where TEvent : struct, IEvent;

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Stratosphere.Core.ECS.Components;
 using Stratosphere.Core.ECS.Events;
 using Stratosphere.Core.ECS.Prototypes;
@@ -19,6 +20,7 @@ public sealed partial class World
 	private readonly List<EntitySystem> _systems = new();
     private readonly Dictionary<Type, EntitySystem> _systemsByType = new();
     private int _initializedSystems;
+    private int _injectedSystems;
 
     private readonly EventBus _events;
 
@@ -118,12 +120,34 @@ public sealed partial class World
 	{
 		while (_initializedSystems < _systems.Count)
         {
+            while (_injectedSystems < _systems.Count)
+                SystemInjector.Inject(_systems[_injectedSystems++], ResolveDependency);
+
 			var system = _systems[_initializedSystems++];
             _log.Debug($"Initializing {system.GetType().Name}...");
             system.Initialize();
         }
 	}
 
+    private (object? Value, string? Problem) ResolveDependency(Type type)
+    {
+        if (type == typeof(World)) return (this, null);
+        if (type == typeof(PrototypeManager)) return (_prototypes, null);
+        if (type == typeof(LogManager)) return (Logs, null);
+
+        if (!typeof(EntitySystem).IsAssignableFrom(type))
+            return (null, "that isn't something that can be provided. A dependency must be another EntitySystem, or the World, or its PrototypeManager or LogManager.");
+
+        if (_systemsByType.TryGetValue(type, out var exact)) return (exact, null);
+
+        var matches = _systems.Where(type.IsInstanceOfType).ToList();
+        return matches.Count switch
+        {
+            1 => (matches[0], null),
+            0 => (null, $"no {type.Name} has been added to this World. Was it left out of AddSystemsFromAssembly? Or, perhaps, marked without RegisterSystem?"),
+            _ => (null, $"{matches.Count} systems are a {type.Name} ({string.Join(",", matches.Select(m => m.GetType().Name))}), so which one is meant is ambiguous. Ask for the exact type.")
+        };
+    }
 
 	internal void SubscribeLocalEvent<TComp, TEvent>(ComponentEventHandler<TComp, TEvent> handler)
     	where TComp : class, IComponent
@@ -284,9 +308,7 @@ public sealed partial class World
     /// </summary>
     public T Add<T>(EntityUid entity) where T : class, IComponent, new() => Add(entity, new T());
 
-    /// <summary>
-    /// Returns whether or not an entity has a specified component type.
-    /// </summary>
+    /// <summary> Returns whether the provided entity has this specific component. </summary>
     public bool Has<T>(EntityUid entity) where T : class, IComponent
     {
         CheckAccess(typeof(T));
@@ -357,72 +379,49 @@ public sealed partial class World
         return null;
     }
 
-    /// <summary>
-    /// Every entity that has T, along with it.
-    /// Don't add or remove T components while looping, as that will throw...
-    /// Instead, call ToArray() first if you need to.
-    /// </summary>
-    public IEnumerable<(EntityUid Entity, T Component)> Query<T>() where T : class, IComponent
+    /// <summary> The store holding every T, or null if one was never there. </summary>
+    internal ComponentStore<T>? FindStore<T>() where T : class, IComponent
+        => _stores.TryGetValue(typeof(T), out var store) ? (ComponentStore<T>)store : null;
+
+    /// <summary> Every entity with the given component. See <see cref="ComponentQuery{T1}"/> for more information. </summary>
+    public ComponentQuery<T1> Query<T1>() where T1 : class, IComponent
     {
-        CheckAccess(typeof(T));
-        if (!_stores.TryGetValue(typeof(T), out var store)) yield break;
-
-        var components = (ComponentStore<T>)store;
-        int version = components.Version;
-
-        for (int i = 0; i < components.Count; i++)
-        {
-            if (components.Version != version) throw QueryModified<T>();
-            yield return (components.OwnerAt(i), components.ComponentAt(i));
-        }
-
-        if (components.Version != version) throw QueryModified<T>();
+        CheckAccess(typeof(T1));
+        return new ComponentQuery<T1>(this, FindStore<T1>());
     }
-
-    /// <summary>
-    /// Every entity that has both T1 and T2.
-    /// Don't add or remove T1 or T2 components while looping, as that will throw...
-    /// Instead, call ToArray() first if you need to.
-    /// </summary>
-    public IEnumerable<(EntityUid Entity, T1 First, T2 Second)> Query<T1, T2>()
+    /// <summary> Every entity with the given components. See <see cref="ComponentQuery{T1,T2}"/> (up to <see cref="ComponentQuery{T1,T2,T3,T4}"/>) for more information. </summary>
+    public ComponentQuery<T1,T2> Query<T1,T2>()
         where T1 : class, IComponent
         where T2 : class, IComponent
     {
         CheckAccess(typeof(T1));
         CheckAccess(typeof(T2));
-        if (!_stores.TryGetValue(typeof(T1), out var store1) || !_stores.TryGetValue(typeof(T2), out var store2))
-            yield break;
-
-        var first  = (ComponentStore<T1>)store1;
-        var second = (ComponentStore<T2>)store2;
-        int version1 = first.Version, version2 = second.Version;
-
-        /* Do whoever's shorter first, look the other up. */
-        if (first.Count <= second.Count)
-        {
-            /*foreach (var (entity, a) in first.All)
-                if (second.TryGet(entity, out var b)) yield return (entity, a, b);*/ /* oh how much simpler it used to be. */
-            for (int i = 0; i < first.Count; i++)
-            {
-                if (first.Version != version1 || second.Version != version2) throw QueryModified<T1>();
-                if (second.TryGet(first.OwnerAt(i), out var b)) yield return (first.OwnerAt(i), first.ComponentAt(i), b);
-            }
-        }
-        else
-        {
-            for (int i = 0; i < second.Count; i++)
-            {
-                if (first.Version != version1 || second.Version != version2) throw QueryModified<T1>();
-                if (first.TryGet(second.OwnerAt(i), out var a)) yield return (second.OwnerAt(i), a, second.ComponentAt(i));
-            }
-        }
-
-        if (first.Version != version1 || second.Version != version2) throw QueryModified<T1>();
+        return new ComponentQuery<T1, T2>(this, FindStore<T1>(), FindStore<T2>());
     }
-
-
-    private static InvalidOperationException QueryModified<T>()
-        => new($"{typeof(T).Name} components were added/removed while iterating over them. Use ToArray() first for safety, or QueueDestroy!");
+    /// <inheritdoc cref="Query{T1,T2}"/>
+    public ComponentQuery<T1,T2,T3> Query<T1,T2,T3>()
+        where T1 : class, IComponent
+        where T2 : class, IComponent
+        where T3 : class, IComponent
+    {
+        CheckAccess(typeof(T1));
+        CheckAccess(typeof(T2));
+        CheckAccess(typeof(T3));
+        return new ComponentQuery<T1,T2,T3>(this, FindStore<T1>(), FindStore<T2>(), FindStore<T3>());
+    }
+    /// <inheritdoc cref="Query{T1,T2}"/>
+    public ComponentQuery<T1,T2,T3,T4> Query<T1,T2,T3,T4>()
+        where T1 : class, IComponent
+        where T2 : class, IComponent
+        where T3 : class, IComponent
+        where T4 : class, IComponent
+    {
+        CheckAccess(typeof(T1));
+        CheckAccess(typeof(T2));
+        CheckAccess(typeof(T3));
+        CheckAccess(typeof(T4));
+        return new ComponentQuery<T1,T2,T3,T4>(this, FindStore<T1>(), FindStore<T2>(), FindStore<T3>(), FindStore<T4>());
+    }
 
 
 

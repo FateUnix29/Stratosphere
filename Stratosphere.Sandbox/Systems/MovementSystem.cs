@@ -6,21 +6,18 @@ namespace Stratosphere.Sandbox;
 [RegisterSystem, ParallelSystem(Writes=[typeof(PositionComponent), typeof(FacingComponent)])]
 public sealed class MovementSystem : EntitySystem
 {
-    private GameStateSystem _state = null!;
-    private CellIndexSystem _cells = null!;
+    [Dependency] private readonly GameStateSystem _state = null!;
+    [Dependency] private readonly CellIndexSystem _cells = null!;
 
     public override void Initialize()
-    {
-        _state = World.GetSystem<GameStateSystem>();
-        _cells = World.GetSystem<CellIndexSystem>();
-        SubscribeLocalEvent<PositionComponent, MoveAttemptEvent>(OnMoveAttempt);
-    }
+        => SubscribeLocalEvent<PositionComponent, MoveAttemptEvent>(OnMoveAttempt);
 
-    private void OnMoveAttempt(EntityUid uid, PositionComponent position, ref MoveAttemptEvent args)
+    private void OnMoveAttempt(Entity<PositionComponent> ent, ref MoveAttemptEvent args)
     {
         if (args.Dx == 0 && args.Dy == 0) return;
 
-        if (World.TryGet<FacingComponent>(uid, out var facing))
+        var position = ent.Comp;
+        if (TryComp<FacingComponent>(ent, out var facing))
         {
             facing.X = Math.Sign(args.Dx);
             facing.Y = Math.Sign(args.Dy);
@@ -30,7 +27,7 @@ public sealed class MovementSystem : EntitySystem
         int y = position.Y + args.Dy;
         if (!_state.InBounds(x, y)) return;
 
-        var blocker = _cells.SolidAt(x, y, uid);
+        var blocker = _cells.SolidAt(x, y, ent);
         if (blocker.IsValid())
         {
             args.Blocker = blocker;

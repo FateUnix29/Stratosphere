@@ -14,21 +14,22 @@ public sealed class TransformSystem : EntitySystem
     public override void Initialize()
         => SubscribeLocalEvent<TransformComponent, ComponentShutdown>(OnShutdown);
 
-    private void OnShutdown(EntityUid uid, TransformComponent transform, ref ComponentShutdown args)
+    private void OnShutdown(Entity<TransformComponent> ent, ref ComponentShutdown args)
     {
+        var transform = ent.Comp; /* just make a new variable so the old code still works... */
         if (transform._children is { Count: > 0 })
             foreach (var child in transform._children.ToArray())
-                World.Destroy(child); /* ruthlessly murder children */
+                Del(child); /* ruthlessly murder children */
 
-        if (transform.Parent.IsValid() && World.TryGet<TransformComponent>(transform.Parent, out var parent))
-            parent._children?.Remove(uid);
+        if (transform.Parent.IsValid() && TryComp<TransformComponent>(transform.Parent, out var parent))
+            parent._children?.Remove(ent); /* fuck yes implicit casting */
 
         transform.Parent = EntityUid.INVALID;
     }
 
     public (Vector3d Position, Quaternion Rotation) GetWorldPose(EntityUid entity)
     {
-        var transform = World.Get<TransformComponent>(entity);
+        var transform = Transform(entity);
         var position = transform.LocalPosition;
         var rotation = transform.LocalRotation;
 
@@ -38,7 +39,7 @@ public sealed class TransformSystem : EntitySystem
         {
             if (depth > MaxDepth) throw new InvalidOperationException($"Transform hierarchy above {entity} is cyclic or absurdly deep.");
             if (depth > WarningDepth) { Log.Warning($"Depth {depth} is above warning threshold {WarningDepth}. Whatever you've done, it's created a very deep hierarchy. Fix it."); }
-            var up = World.Get<TransformComponent>(parent); /* because what do you mean you dont have a transform component? */
+            var up = Transform(parent); /* because what do you mean you dont have a transform component? */
 
             /* to move from a child space to a parent space, first turn the way the parent is turned, then shift by where it is. */
             position = up.LocalPosition + Vector3d.Rotate(up.LocalRotation, position);
@@ -56,7 +57,7 @@ public sealed class TransformSystem : EntitySystem
 
     public void SetWorldPose(EntityUid entity, Vector3d position, Quaternion rotation)
     {
-        var transform = World.Get<TransformComponent>(entity);
+        var transform = Transform(entity);
         (transform.LocalPosition, transform.LocalRotation) = WorldToLocal(transform.Parent, position, rotation);
     }
 
@@ -64,25 +65,25 @@ public sealed class TransformSystem : EntitySystem
 
     public void SetParent(EntityUid child, EntityUid newParent, bool keepWorldPose = true)
     {
-        var transform = World.Get<TransformComponent>(child);
+        var transform = Transform(child);
         if (transform.Parent == newParent) return;
 
         if (newParent.IsValid())
         {
-            if (!World.TryGet<TransformComponent>(newParent, out _)) throw new InvalidOperationException($"Can't parent {child} to {newParent} because where the fuck is the parent's transform.");
+            if (!TryComp<TransformComponent>(newParent, out _)) throw new InvalidOperationException($"Can't parent {child} to {newParent} because where the fuck is the parent's transform.");
             if (newParent == child || IsDescendantOf(newParent, child)) throw new InvalidOperationException($"Can't parent {child} to itself (or an descendant of itself).");
         }
 
         var (worldPosition, worldRotation) = GetWorldPose(child);
 
-        if (transform.Parent.IsValid() && World.TryGet<TransformComponent>(transform.Parent, out var oldParent))
+        if (transform.Parent.IsValid() && TryComp<TransformComponent>(transform.Parent, out var oldParent))
             oldParent._children?.Remove(child);
 
         transform.Parent = newParent;
 
         if (newParent.IsValid())
         {
-            var newParentTransform = World.Get<TransformComponent>(newParent);
+            var newParentTransform = Transform(newParent);
             (newParentTransform._children ??= new()).Add(child);
         }
 
@@ -94,13 +95,13 @@ public sealed class TransformSystem : EntitySystem
 
     public bool IsDescendantOf(EntityUid entity, EntityUid ancestor)
     {
-        if (!World.TryGet<TransformComponent>(entity, out var transform)) return false; /* ???? */
+        if (!TryComp<TransformComponent>(entity, out var transform)) return false; /* ???? */
         var parent = transform.Parent;
 
         for (int depth = 0; parent.IsValid() && depth <= MaxDepth; depth++)
         {
             if (parent == ancestor) return true;
-            if (!World.TryGet<TransformComponent>(parent, out var up)) return false;
+            if (!TryComp<TransformComponent>(parent, out var up)) return false;
             parent = up.Parent;
         }
 

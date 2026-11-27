@@ -9,24 +9,24 @@ internal interface IComponentStore
 {
     int Count { get; }
 
+    /// <summary> Goes up with every addition/removal. Used to notice arrays changing mid-iteration (BAD). </summary>
+    int Version { get; }
+
+    /// <summary> Who owns this component at this index of the packed array? </summary>
+    EntityUid OwnerAt(int index);
+
+    bool Has(EntityUid entity);
+
     /// <summary>
     /// Adds a component whose type is only known at runtime.
     /// For example, from a prototype.
     /// </summary>
-    /// <param name="entity"></param>
-    /// <param name="component"></param>
     void AddBoxed(EntityUid entity, IComponent component);
 
-    /// <summary>
-    /// Used for retrieving components without knowing the type of the ComponentStore at runtime.
-    /// </summary>
+    /// <summary> Used for retrieving components without knowing the type of the ComponentStore at runtime. </summary>
     bool TryGetBoxed(EntityUid entity, [NotNullWhen(true)] out IComponent? component);
 
-    /// <summary>
-    /// Removes this entity's component from the store, if it has said component.
-    /// </summary>
-    /// <param name="entity"></param>
-    /// <param name="removed"></param>
+    /// <summary> Removes this entity's component from the store, if it has said component. </summary>
     bool Remove(EntityUid entity, [NotNullWhen(true)] out IComponent? removed);
 }
 
