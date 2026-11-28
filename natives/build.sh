@@ -69,13 +69,13 @@ case "$lib" in
     freetype)
         [[ "$rid" == win-x64 ]] || { echo "FreeType is only built on Windows. Linux can simply use the system library." >&2; exit 1; }
         fetch "$FREETYPE_REPO" "$FREETYPE_REF"
-        cmake_build -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON
+        cmake_build
         install_as "freetype.dll" "freetype6.dll"
         licenses freetype docs/FTL.txt docs/GPLv2.TXT LICENSE.TXT
         ;;
     box3d)
         fetch "$BOX3D_REPO" "$BOX3D_REF"
-        cmake_build -DBOX3D_SAMPLES=OFF -DBOX3D_UNIT_TESTS=OFF -DBOX3D_BENCHMARKS=OFF -DBOX3D_DOCS=OFF -DBOX3D_VALIDATE=OFF
+        cmake_build -DBOX3D_DOUBLE_PRECISION=ON -DBOX3D_SAMPLES=OFF -DBOX3D_UNIT_TESTS=OFF -DBOX3D_BENCHMARKS=OFF -DBOX3D_DOCS=OFF -DBOX3D_VALIDATE=OFF
         if [[ "$rid" == win-x64 ]]; then install_as "box3d.dll" "box3d.dll"; else install_as "libbox3d.so" "libbox3d.so"; fi
         licenses box3d LICENSE
         ;;
