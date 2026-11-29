@@ -9,6 +9,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +17,7 @@
     <ProjectReference Include="..\Stratosphere.Rendering\Stratosphere.Rendering.csproj" />
     <ProjectReference Include="..\Stratosphere.Images\Stratosphere.Images.csproj" />
     <ProjectReference Include="..\Stratosphere.Rendering.OpenGL\Stratosphere.Rendering.OpenGL.csproj" />
+    <ProjectReference Include="..\Stratosphere.Box3D\Stratosphere.Box3D.csproj" />
   </ItemGroup>
 
   <ItemGroup>
