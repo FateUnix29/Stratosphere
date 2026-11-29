@@ -34,9 +34,14 @@ def die(msg): sys.exit("generate.py: " + msg)
 def ident(n): return "@" + n if n in KEYWORDS else n
 
 def clang_it(args, capture_stderr=False):
-    p = subprocess.run(["clang", "-fsyntax-only", "-DBOX3D_DOUBLE_PRECISION"] + args, capture_output=True, text=True, check=False)
+    p = subprocess.run(["clang", "-fsyntax-only", "-DBOX3D_DOUBLE_PRECISION"] + pindefines() + args, capture_output=True, text=True, check=False)
     if p.returncode != 0 and not capture_stderr: die("clang failed:\n" + p.stderr[:2000])
     return p
+
+def pindefines():
+    pins = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "natives", "pins.sh")
+    m = re.search(r"^BOX3D_MAX_WORLDS=(\d+)", open(pins, encoding="utf-8").read(), re.M) if os.path.exists(pins) else None
+    return ["-DB3_MAX_WORLDS=" + m.group(1)] if m else []
 
 def load(root):
     inc = os.path.join(root, "include")
@@ -46,7 +51,7 @@ def load(root):
         ast = json.loads(clang_it(["-I", inc, "-Xclang", "-ast-dump=json", src]).stdout)["inner"]
         lay = clang_it(["-I", inc, "-Xclang", "-fdump-record-layouts-complete", src], True)
         layouts = lay.stdout + lay.stderr
-        macros = subprocess.run(["clang", "-E", "-dM", "-DBOX3D_DOUBLE_PRECISION", "-I", inc, src], capture_output=True, text=True, check=False).stdout
+        macros = subprocess.run(["clang", "-E", "-dM", "-DBOX3D_DOUBLE_PRECISION", "-I", inc, src] + pindefines(), capture_output=True, text=True, check=False).stdout
     return ast, layouts, macros
 
 class Layout:

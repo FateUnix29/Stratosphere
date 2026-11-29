@@ -35,7 +35,7 @@ public static unsafe partial class Box3DNative
     public const int B3_MAX_SHAPE_CAST_POINTS = 128;
     public const int B3_MAX_TASKS = 256;
     public const int B3_MAX_WORKERS = 32;
-    public const int B3_MAX_WORLDS = 128;
+    public const int B3_MAX_WORLDS = 512;
     public const float B3_MIN_FRICTION_WEIGHT = 1e-10f;
     public const float B3_MIN_SCALE = 0.01f;
     public const int B3_NULL_INDEX = -1;

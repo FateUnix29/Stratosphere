@@ -75,6 +75,7 @@ case "$lib" in
         ;;
     box3d)
         fetch "$BOX3D_REPO" "$BOX3D_REF"
+        printf '\n#define B3_MAX_WORLDS %s\n' "$BOX3D_MAX_WORLDS" >> "$src/include/box3d/config.h" # manual patching, right before we compile.
         cmake_build -DBOX3D_DOUBLE_PRECISION=ON -DBOX3D_SAMPLES=OFF -DBOX3D_UNIT_TESTS=OFF -DBOX3D_BENCHMARKS=OFF -DBOX3D_DOCS=OFF -DBOX3D_VALIDATE=OFF
         if [[ "$rid" == win-x64 ]]; then install_as "box3d.dll" "box3d.dll"; else install_as "libbox3d.so" "libbox3d.so"; fi
         licenses box3d LICENSE
