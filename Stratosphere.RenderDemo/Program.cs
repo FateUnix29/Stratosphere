@@ -16,6 +16,7 @@ using Stratosphere.Physics;
 const float Zoom = 12f;
 const float ArtPixelsPerUnit = 32f;
 const bool DoPhysics = true;
+const bool Ad = false;
 string assets = Path.Combine(AppContext.BaseDirectory, "Assets");
 
 using var logs = new LogManager { DefaultLevel = LogLevel.Debug };
@@ -77,7 +78,8 @@ world.Get<TransformComponent>(bottom).LocalPosition = new Vector3d(0, -0.5, 0);
 var titleComponent = world.Add<TextComponent>(title);
 var bottomComponent = world.Add<TextComponent>(bottom);
 titleComponent.Text = "Stratosphere"; titleComponent.Font = "96px"; titleComponent.PixelsPerUnit = 96f; titleComponent.Color = Color.White; titleComponent.Scale = new Vector2(0.25f, 0.25f);
-bottomComponent.Text = "Heavily inspired by RobustToolbox from Space Station 14"; bottomComponent.Font = "32px"; bottomComponent.PixelsPerUnit = 96f; bottomComponent.Color = Color.White; bottomComponent.Scale = new Vector2(0.17f, 0.17f);
+bottomComponent.Text = $"Heavily inspired by RobustToolbox from Space Station 14{(Ad ? " - https://github.com/FateUnix29/Stratosphere" : "")}";
+bottomComponent.Font = "32px"; bottomComponent.PixelsPerUnit = 96f; bottomComponent.Color = Color.White; bottomComponent.Scale = new Vector2(0.17f, 0.17f);
 
 var eye = world.Spawn("eye");
 world.Get<TransformComponent>(eye).LocalPosition = new Vector3d(0, 0, 1); /* no difference between 1 unit and 10 units due to orthographic */
