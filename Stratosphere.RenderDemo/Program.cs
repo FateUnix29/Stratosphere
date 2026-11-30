@@ -11,7 +11,7 @@ using Stratosphere.Rendering.Components;
 using Stratosphere.Rendering.OpenGL;
 using Stratosphere.Rendering.Systems;
 using Stratosphere.Rendering.Text;
-using Stratosphere.Box3D;
+using Stratosphere.Physics;
 
 const float Zoom = 12f;
 const float ArtPixelsPerUnit = 32f;
@@ -94,8 +94,9 @@ if (DoPhysics)
     /* but im evil. and i want more. */
     var floor = world.Spawn("tandenian"); /* IF IT WORKS IT WORKS OK */
     var floorT = world.Get<TransformComponent>(floor);
+    var floorTStartingRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(0), float.DegreesToRadians(90));
     floorT.LocalPosition = new Vector3d(0, -1, 0);
-    floorT.LocalRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(0), float.DegreesToRadians(90));
+    floorT.LocalRotation = floorTStartingRotation;
     var floorS = world.Get<SpriteComponent>(floor);
     floorS.Scale = new Vector2(1, 5);
 
@@ -106,34 +107,20 @@ if (DoPhysics)
     //const float PHYSICS_TIME_STEP = 1.0f/20.0f;
     const int SUBSTEP_COUNT = 4;
 
-    b3WorldId worldId;
     unsafe {
-        Box3DLibrary.Load();
-        b3WorldDef worldDef = Box3DNative.b3DefaultWorldDef();
-        worldDef.gravity = new b3Vec3 { x=0.0f, y=-1f, z=0.0f };
-        worldId = Box3DNative.b3CreateWorld(&worldDef);
+        var pWorld = new PhysicsWorld(new Vector3(0f, -1f, 0f));
+        var floorRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(-5), float.DegreesToRadians(0));
 
-        b3BodyDef groundBodyDef = Box3DNative.b3DefaultBodyDef();
-        groundBodyDef.position = new b3Pos { x=0.0, y=-1, z=0.0 };
-        var rotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(-5), float.DegreesToRadians(0));
-        groundBodyDef.rotation = new b3Quat { v=new b3Vec3 { x=rotation.X, y=rotation.Y, z=rotation.Z }, s=rotation.W };
-        b3BodyId groundId = Box3DNative.b3CreateBody(worldId, &groundBodyDef);
-        b3BoxHull groundBox = Box3DNative.b3MakeBoxHull(1f, 0.25f, 0.001f);
-        b3ShapeDef groundShapeDef = Box3DNative.b3DefaultShapeDef();
-        Box3DNative.b3CreateHullShape(groundId, &groundShapeDef, &groundBox.@base);
+        var ground = pWorld.CreateBody(new BodySettings
+        {
+            Kind = BodyKind.Static,
+            Position = new Vector3d(0, -1, 0),
+            Rotation = floorRotation
+        });
+        var groundBox = ground.AddBox(new Vector3(1f, 0.25f, 0.001f));
 
-        b3BodyDef bodyDef = Box3DNative.b3DefaultBodyDef();
-        bodyDef.type = b3BodyType.b3_dynamicBody;
-        //bodyDef.position = new b3Pos { x=resT.LocalPosition.X, y=resT.LocalPosition.Y, z=resT.LocalPosition.Z };
-        bodyDef.position = new b3Pos { x=-0.6, y=0, z=0 };
-        b3BodyId bodyId = Box3DNative.b3CreateBody(worldId, &bodyDef);
-
-        b3BoxHull dynamicBox = Box3DNative.b3MakeBoxHull(1f, 0.5f, 0.1f);
-        b3ShapeDef shapeDef = Box3DNative.b3DefaultShapeDef();
-        shapeDef.density = 1.0f;
-        shapeDef.baseMaterial.friction = 1.0f;
-
-        Box3DNative.b3CreateHullShape(bodyId, &shapeDef, &dynamicBox.@base);
+        var body = pWorld.CreateBody(new BodySettings { Position = new Vector3d(-0.6, 0, 0) });
+        var dynamicBox = body.AddBox(new Vector3(1f, 0.5f, 0.1f), settings: new ShapeSettings { Density = 1f, Friction = 1f });
 
         ulong step = 0;
 
@@ -141,19 +128,20 @@ if (DoPhysics)
         {
             while (!backend!.CloseRequested)
             {
-                Box3DNative.b3World_Step(worldId, PHYSICS_TIME_STEP, SUBSTEP_COUNT);
+                pWorld.Step(PHYSICS_TIME_STEP, SUBSTEP_COUNT);
 
-                var pos = Box3DNative.b3Body_GetPosition(bodyId);
-                var rot = Box3DNative.b3Body_GetRotation(bodyId);
+                var pos = body.Position;
+                var rot = body.Rotation;
 
-                var floorPos = Box3DNative.b3Body_GetPosition(groundId);
+                var floorPos = ground.Position;
 
-                resT.LocalPosition = new Vector3d(pos.x, pos.y, pos.z);
-                resT.LocalRotation = new Quaternion(rot.v.x, rot.v.y, rot.v.z, rot.s);
+                resT.LocalPosition = pos;
+                resT.LocalRotation = rot;
 
-                floorT.LocalPosition = new Vector3d(floorPos.x, floorPos.y, floorPos.z);
+                floorT.LocalPosition = floorPos;
 
                 //var floorRot = Box3DNative.b3Body_GetRotation(groundId); floorT.LocalRotation = new Quaternion(floorRot.v.x, floorRot.v.y, floorRot.v.z, floorRot.s);
+                floorT.LocalRotation = Quaternion.Concatenate(floorTStartingRotation, ground.Rotation); // aha. yes. better.
 
                 if (step % STEPS_PER_SECOND == 0)
                     log.Debug($"RESOMI STATUS... pos: {resT.LocalPosition}, rot: {resT.LocalRotation}");

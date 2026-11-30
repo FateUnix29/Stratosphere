@@ -18,6 +18,7 @@
     <ProjectReference Include="..\Stratosphere.Images\Stratosphere.Images.csproj" />
     <ProjectReference Include="..\Stratosphere.Rendering.OpenGL\Stratosphere.Rendering.OpenGL.csproj" />
     <ProjectReference Include="..\Stratosphere.Box3D\Stratosphere.Box3D.csproj" />
+    <ProjectReference Include="..\Stratosphere.Physics\Stratosphere.Physics.csproj" />
   </ItemGroup>
 
   <ItemGroup>
