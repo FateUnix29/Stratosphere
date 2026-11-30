@@ -99,7 +99,9 @@ if (DoPhysics)
     var floorS = world.Get<SpriteComponent>(floor);
     floorS.Scale = new Vector2(1, 5);
 
-    const float PHYSICS_TIME_STEP = 1.0f/60.0f;
+    const float STEPS_PER_SECOND = 60.0f;
+
+    const float PHYSICS_TIME_STEP = 1.0f/STEPS_PER_SECOND;
     //const float PHYSICS_TIME_STEP = 1.0f/0.5f;
     //const float PHYSICS_TIME_STEP = 1.0f/20.0f;
     const int SUBSTEP_COUNT = 4;
@@ -153,7 +155,7 @@ if (DoPhysics)
 
                 //var floorRot = Box3DNative.b3Body_GetRotation(groundId); floorT.LocalRotation = new Quaternion(floorRot.v.x, floorRot.v.y, floorRot.v.z, floorRot.s);
 
-                if (step % (1.0f / PHYSICS_TIME_STEP) == 0)
+                if (step % STEPS_PER_SECOND == 0)
                     log.Debug($"RESOMI STATUS... pos: {resT.LocalPosition}, rot: {resT.LocalRotation}");
 
                 step++;

@@ -9,8 +9,15 @@ public sealed partial class TransformComponent : Component
 {
     /// <summary>
     /// Position local to parent's origin, in the parent's orientation.
+    /// Without a parent, it is the offset from the center of <see cref="Cell"/> instead.
     /// </summary>
     [DataField("pos")] public Vector3d LocalPosition;
+
+    /// <summary>
+    /// Which cell of the world's octree this entity is in. It's only meaningful without a parent... Anything with a parent is placed by the parent, this kept at zero.
+    /// Together with <see cref="LocalPosition"/>, the hope is that it makes a position that stays accurate no matter how far you are.
+    /// </summary>
+    [DataField("cell")] public CellCoord Cell;
 
     /// <summary>
     /// Orientation local to parent's orientation. Identity just matches parent's rotation.

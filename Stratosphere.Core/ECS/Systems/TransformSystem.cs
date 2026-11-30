@@ -8,8 +8,8 @@ namespace Stratosphere.Core.ECS.Systems;
 [RegisterSystem]
 public sealed class TransformSystem : EntitySystem
 {
-    private const int MaxDepth = 4096; /* anything that got this fucking deep is a loop */
-    private const int WarningDepth = 1024; /* warning log because this is concerning and potentially bad for performance */
+    private const int MaxDepth = 4096; /* anything that got this fucking deep is a loop. */
+    private const int WarningDepth = 1024; /* warning log because this is concerning and potentially bad for performance. */
 
     public override void Initialize()
         => SubscribeLocalEvent<TransformComponent, ComponentShutdown>(OnShutdown);
@@ -27,39 +27,84 @@ public sealed class TransformSystem : EntitySystem
         transform.Parent = EntityUid.INVALID;
     }
 
+    public override void Update(float deltaTime)
+    {
+        foreach (var (_, transform) in Query<TransformComponent>())
+        {
+            if (transform.Parent.IsValid()) continue;
+            var local = transform.LocalPosition;
+
+            if (Math.Abs(local.X) < WorldGrid.HalfCell &&
+                Math.Abs(local.Y) < WorldGrid.HalfCell &&
+                Math.Abs(local.Z) < WorldGrid.HalfCell) continue;
+
+            var normalized = new WorldPosition(transform.Cell, local).Normalized();
+            (transform.Cell, transform.LocalPosition) = (normalized.Cell, normalized.Local);
+        }
+    }
+
+    /// <summary> Where a thing is, as well as its orientation, hopefully without losing accuracy to distance. </summary>
+    public (WorldPosition Position, Quaternion Rotation) GetExactPose(EntityUid entity)
+    {
+        var (position, rotation, top) = Walk(entity, EntityUid.INVALID);
+        return (new WorldPosition(Transform(top).Cell, position).Normalized(), rotation);
+    }
+
+    /// <summary>
+    /// Where a thing is, as well as its orientation. However, this returns the raw doubles. As a result, going far will cause precision loss. Try to avoid.
+    /// Instead, use <see cref="GetExactPose"/> or <see cref="GetRelativePose"/>.
+    /// </summary>
     public (Vector3d Position, Quaternion Rotation) GetWorldPose(EntityUid entity)
     {
-        var transform = Transform(entity);
-        var position = transform.LocalPosition;
-        var rotation = transform.LocalRotation;
-
-        var parent = transform.Parent;
-        /* resolve and flatten all of the positions, slowly. */
-        for (int depth = 0; parent.IsValid(); depth++)
-        {
-            if (depth > MaxDepth) throw new InvalidOperationException($"Transform hierarchy above {entity} is cyclic or absurdly deep.");
-            if (depth > WarningDepth) { Log.Warning($"Depth {depth} is above warning threshold {WarningDepth}. Whatever you've done, it's created a very deep hierarchy. Fix it."); }
-            var up = Transform(parent); /* because what do you mean you dont have a transform component? */
-
-            /* to move from a child space to a parent space, first turn the way the parent is turned, then shift by where it is. */
-            position = up.LocalPosition + Vector3d.Rotate(up.LocalRotation, position);
-
-            /* then, we concatenate in an a-then-b order, which is good, because the parent's rotation must come first. */
-            rotation = Quaternion.Concatenate(rotation, up.LocalRotation);
-            parent = up.Parent;
-        }
-
-        return (position, rotation);
+        var (position, rotation) = GetExactPose(entity);
+        return (position.ToMeters(), rotation);
     }
 
     public Vector3d GetWorldPosition(EntityUid entity) => GetWorldPose(entity).Position;
     public Quaternion GetWorldRotation(EntityUid entity) => GetWorldPose(entity).Rotation;
 
-    public void SetWorldPose(EntityUid entity, Vector3d position, Quaternion rotation)
+    public (Vector3d Position, Quaternion Rotation) GetRelativePose(EntityUid observer, EntityUid target)
+    {
+        if (observer == target) return (Vector3d.Zero, Quaternion.Identity);
+
+        var shared = FindSharedAncestor(observer, target);
+        if (shared.IsValid())
+        {
+            var (op, orot) = PoseIn(observer, shared);
+            var (tp, trot) = PoseIn(target, shared);
+            return Relate(op, orot, tp, trot, Vector3d.Zero);
+        }
+
+        /* Mmm. Separate trees. Suboptimal. */
+        var (observerPosition, observerRotation, observerRoot) = Walk(observer, EntityUid.INVALID);
+        var (targetPosition, targetRotation, targetRoot) = Walk(target, EntityUid.INVALID);
+        var cells = (Transform(targetRoot).Cell - Transform(observerRoot).Cell).ToMeters();
+        return Relate(observerPosition, observerRotation, targetPosition, targetRotation, cells);
+    }
+
+    public double GetDistance(EntityUid a, EntityUid b) => GetRelativePose(a,b).Position.Magnitude;
+
+    public void SetExactPose(EntityUid entity, WorldPosition position, Quaternion rotation)
     {
         var transform = Transform(entity);
-        (transform.LocalPosition, transform.LocalRotation) = WorldToLocal(transform.Parent, position, rotation);
+        position = position.Normalized();
+
+        if (!transform.Parent.IsValid())
+        {
+            transform.Cell = position.Cell;
+            transform.LocalPosition = position.Local;
+            transform.LocalRotation = rotation;
+            return;
+        }
+
+        var (parentPosition, parentRotation) = GetExactPose(transform.Parent);
+        var inverse = Quaternion.Conjugate(parentRotation);
+        transform.LocalPosition = Vector3d.Rotate(inverse, position - parentPosition);
+        transform.LocalRotation = Quaternion.Concatenate(rotation, inverse);
     }
+
+    public void SetWorldPose(EntityUid entity, Vector3d position, Quaternion rotation)
+        => /* JUST KIDDING!!! SetExactPose inside. */ SetExactPose(entity, WorldPosition.FromMeters(position), rotation);
 
     public void SetWorldPosition(EntityUid entity, Vector3d position) => SetWorldPose(entity, position, GetWorldRotation(entity));
 
@@ -74,12 +119,13 @@ public sealed class TransformSystem : EntitySystem
             if (newParent == child || IsDescendantOf(newParent, child)) throw new InvalidOperationException($"Can't parent {child} to itself (or an descendant of itself).");
         }
 
-        var (worldPosition, worldRotation) = GetWorldPose(child);
+        var (worldPosition, worldRotation) = GetExactPose(child);
 
         if (transform.Parent.IsValid() && TryComp<TransformComponent>(transform.Parent, out var oldParent))
             oldParent._children?.Remove(child);
 
         transform.Parent = newParent;
+        transform.Cell = CellCoord.Zero; /* Cell only means something for roots. */
 
         if (newParent.IsValid())
         {
@@ -88,7 +134,7 @@ public sealed class TransformSystem : EntitySystem
         }
 
         if (keepWorldPose)
-            (transform.LocalPosition, transform.LocalRotation) = WorldToLocal(newParent, worldPosition, worldRotation);
+            SetExactPose(child, worldPosition, worldRotation);
     }
 
     public void Detach(EntityUid entity, bool keepWorldPose = true) => SetParent(entity, EntityUid.INVALID, keepWorldPose);
@@ -108,16 +154,67 @@ public sealed class TransformSystem : EntitySystem
         return false;
     }
 
-    private (Vector3d Position, Quaternion Rotation) WorldToLocal(EntityUid parent, Vector3d worldPosition, Quaternion worldRotation)
+    private (Vector3d Position, Quaternion Rotation, EntityUid Top) Walk(EntityUid entity, EntityUid stop)
     {
-        if (!parent.IsValid()) return (worldPosition, worldRotation);
+        var transform = Transform(entity);
+        var position = transform.LocalPosition;
+        var rotation = transform.LocalRotation;
 
-        var (parentPosition, parentRotation) = GetWorldPose(parent);
-        var inverse = Quaternion.Conjugate(parentRotation);
+        var top = entity;
+        var parent = transform.Parent;
+        for (int depth = 0; parent.IsValid() && parent != stop; depth++)
+        {
+            if (depth > MaxDepth) throw new InvalidOperationException($"Transform hierarchy above {entity} is cyclic or absurdly deep.");
+            if (depth > WarningDepth) Log.Warning($"Depth {depth} (for the transform hierarchy above {entity}) is above warning threshold {WarningDepth}. Whatever you've done, it's created a very deep hierarchy. Fix it.");
+            var up = Transform(parent);
 
-        var localPosition = Vector3d.Rotate(inverse, worldPosition - parentPosition);
-        var localRotation = Quaternion.Concatenate(worldRotation, inverse);
+            /* To move from child to parent space, turn the way the parent is turned, then shift by where it is. */
+            position = up.LocalPosition + Vector3d.Rotate(up.LocalRotation, position);
+            /* Then concatenate in a-then-b, which is important, for the parent's rotation has to come out first. */
+            rotation = Quaternion.Concatenate(rotation, up.LocalRotation);
+            top = parent;
+            parent = up.Parent;
+        }
 
-        return (localPosition, localRotation);
+        return (position, rotation, top);
+    }
+
+    /// <summary> Pose of <paramref name="entity"/>, relative to the frame of <paramref name="ancestor"/>. </summary>
+    private (Vector3d Position, Quaternion Rotation) PoseIn(EntityUid entity, EntityUid ancestor)
+    {
+        if (entity == ancestor) return (Vector3d.Zero, Quaternion.Identity);
+        var (position, rotation, _) = Walk(entity, ancestor);
+        return (position, rotation);
+    }
+
+    /// <summary> Closest entity that both entities are under (or are). INVALID if they're in different trees. </summary>
+    private EntityUid FindSharedAncestor(EntityUid a, EntityUid b)
+    {
+        var chain = new HashSet<EntityUid>();
+        var current = a;
+        for (int depth = 0; current.IsValid(); depth++)
+        {
+            if (depth > MaxDepth) throw new InvalidOperationException($"Transform hierarchy above {a} is cyclic or absurdly deep.");
+            if (depth > WarningDepth) Log.Warning($"Depth {depth} (for the transform hierarchy above {a}) is above warning threshold {WarningDepth}. Whatever you've done, it's created a very deep hierarchy. Fix it.");
+            chain.Add(current);
+            current = Transform(current).Parent;
+        }
+
+        current = b;
+        for (int depth = 0; current.IsValid(); depth++)
+        {
+            if (depth > MaxDepth) throw new InvalidOperationException($"Transform hierarchy above {b} is cyclic or absurdly deep.");
+            if (depth > WarningDepth) Log.Warning($"Depth {depth} (for the transform hierarchy above {b}) is above warning threshold {WarningDepth}. Whatever you've done, it's created a very deep hierarchy. Fix it.");
+            if (chain.Contains(current)) return current;
+            current = Transform(current).Parent;
+        }
+
+        return EntityUid.INVALID;
+    }
+
+    private static (Vector3d Position, Quaternion Rotation) Relate(Vector3d observerPosition, Quaternion observerRotation, Vector3d targetPosition, Quaternion targetRotation, Vector3d extra)
+    {
+        var inverse = Quaternion.Conjugate(observerRotation);
+        return (Vector3d.Rotate(inverse, (targetPosition - observerPosition) + extra), Quaternion.Concatenate(targetRotation, inverse));
     }
 }
