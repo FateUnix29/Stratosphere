@@ -174,7 +174,7 @@ while (!backend!.CloseRequested)
 {
     var screen = device.GetTargetSize(RenderTargetHandle.Screen);
     camera.OrthographicSize = screen.Height / (ArtPixelsPerUnit*Zoom);
-    camera.FieldOfViewDegrees = 90;
+    camera.FieldOfViewDegrees = 85;
 
     double now = clock.Elapsed.TotalSeconds;
     world.Tick((float)(now - last));
