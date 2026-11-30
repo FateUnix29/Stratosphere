@@ -15,7 +15,7 @@ using Stratosphere.Physics;
 
 const float Zoom = 12f;
 const float ArtPixelsPerUnit = 32f;
-const bool DoPhysics = false;
+const bool DoPhysics = true;
 string assets = Path.Combine(AppContext.BaseDirectory, "Assets");
 
 using var logs = new LogManager { DefaultLevel = LogLevel.Debug };
@@ -108,8 +108,8 @@ if (DoPhysics)
     const int SUBSTEP_COUNT = 4;
 
     unsafe {
-        var pWorld = new PhysicsWorld(new Vector3(0f, -1f, 0f));
-        var floorRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(-5), float.DegreesToRadians(0));
+        var pWorld = new PhysicsWorld(new Vector3(0f, -2f, 0f));
+        var floorRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(0), float.DegreesToRadians(0));
 
         var ground = pWorld.CreateBody(new BodySettings
         {
@@ -123,6 +123,10 @@ if (DoPhysics)
         var dynamicBox = body.AddBox(new Vector3(1f, 0.5f, 0.1f), settings: new ShapeSettings { Density = 1f, Friction = 1f });
 
         ulong step = 0;
+        bool said = false;
+
+        const ulong RIDE_START = 150;
+        const ulong RIDE_DURATION = 5;
 
         var physicsThread = new Thread(() =>
         {
@@ -148,9 +152,16 @@ if (DoPhysics)
 
                 step++;
                 Thread.Sleep(TimeSpan.FromSeconds(PHYSICS_TIME_STEP));
-                
+
+                if (step > RIDE_START && step < RIDE_START+RIDE_DURATION)
+                {
+                    if (!said) { log.Warning("Resomi is going for a wild ride."); said = true; }
+                    //body.ApplyForce(new Vector3(1.4f, 1f, 2f));
+                    body.ApplyForceAt(new Vector3(5f, 5f, -15f), body.Position + new Vector3d(0.25, 0.25, 0.25));
+                }
             }
             log.Debug("Physics thread is quitting.");
+            pWorld.Dispose();
         });
         physicsThread.Start();
     }
