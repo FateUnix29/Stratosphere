@@ -8,8 +8,8 @@ public enum CameraProjection : byte
     Orthographic,
     /// <summary>Perspective. Things shrink with distance. FOV is relevant.</summary>
     Perspective,
-    /// <summary>Recommendation: Do not fucking touch this one.</summary>
-    Equirectangular /* For implementing things similar to the SS13/SS14 Station AI */
+    /// <summary>Mollweide standard 360 degree sphere projection. Slightly distorted, does fine.</summary>
+    Mollweide /* For implementing things similar to the SS13/SS14 Station AI */
 }
 
 /// <summary>
