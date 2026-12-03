@@ -16,7 +16,7 @@ public readonly struct PhysicsBody : IEquatable<PhysicsBody>
 
     public bool IsValid => Id.index1 != 0 && Box3DNative.b3Body_IsValid(Id);
 
-    public BodyKind kind
+    public BodyKind Kind
     {
         get => (BodyKind)Box3DNative.b3Body_GetType(Id);
         set => Box3DNative.b3Body_SetType(Id, (b3BodyType)value);
@@ -48,7 +48,11 @@ public readonly struct PhysicsBody : IEquatable<PhysicsBody>
         set => Box3DNative.b3Body_SetGravityScale(Id, value);
     }
 
-    public bool Awake { set => Box3DNative.b3Body_SetAwake(Id, value); }
+    public bool Awake
+    {
+        get => Box3DNative.b3Body_IsAwake(Id);
+        set => Box3DNative.b3Body_SetAwake(Id, value);
+    }
 
     /// <summary> Apply a force, in newtons, through the center of mass. For the next step only. Box3D will clear this after every step. </summary>
     public void ApplyForce(Vector3 force, bool wake = true) => Box3DNative.b3Body_ApplyForceToCenter(Id, force.ToBox3D(), wake);

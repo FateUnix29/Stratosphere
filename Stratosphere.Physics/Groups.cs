@@ -12,8 +12,11 @@ public interface IWorldProvider
 public sealed class PhysicsWorldPool : IWorldProvider, IDisposable
 {
     private readonly Stack<PhysicsWorld> _free = new();
+    private readonly float _maximumSpeed;
     private int _inUse;
     private bool _disposed;
+
+    public PhysicsWorldPool(float maximumSpeed = PhysicsWorld.DefaultMaximumSpeed) { _maximumSpeed = maximumSpeed; }
 
     public int InUse => _inUse;
     public int Idle => _free.Count;
@@ -21,7 +24,7 @@ public sealed class PhysicsWorldPool : IWorldProvider, IDisposable
     public PhysicsWorld Acquire()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var world = _free.Count > 0 ? _free.Pop() : new PhysicsWorld();
+        var world = _free.Count > 0 ? _free.Pop() : new PhysicsWorld(maximumSpeed: _maximumSpeed);
         _inUse++;
         return world;
     }

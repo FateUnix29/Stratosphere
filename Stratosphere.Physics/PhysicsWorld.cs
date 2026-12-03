@@ -14,12 +14,14 @@ public sealed class PhysicsWorld : IDisposable
     private bool _disposed;
 
     public static int MaxWorlds => Box3DNative.B3_MAX_WORLDS;
+    public const float DefaultMaximumSpeed = 100_000f; /* you can go 100 kilometers a second */
 
-    public unsafe PhysicsWorld(Vector3 gravity = default)
+    public unsafe PhysicsWorld(Vector3 gravity = default, float maximumSpeed = DefaultMaximumSpeed)
     {
         Box3DLibrary.Load();
         var def = Box3DNative.b3DefaultWorldDef();
         def.gravity = gravity.ToBox3D();
+        def.maximumLinearSpeed = maximumSpeed;
         _id = Box3DNative.b3CreateWorld(&def);
         if (!Box3DNative.b3World_IsValid(_id)) throw new InvalidOperationException($"Box3D couldn't make a world. You probably hit the {MaxWorlds} world limit... Are that many worlds already alive?");
     }
