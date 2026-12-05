@@ -137,10 +137,10 @@ public sealed class PhysicsSystem : EntitySystem, IDisposable
         _groups.RemoveProxy(uid);
     }
 
-    public bool ApplyForce(EntityUid uid, Vector3 force)
+    public bool ApplyForce(EntityUid uid, Vector3 force, bool wake = true)
     {
         if (!TryBody(uid, out var body)) return false;
-        body.ApplyForce(force); return true;
+        body.ApplyForce(force,wake); return true;
     }
 
     public bool ApplyTorque(EntityUid uid, Vector3 torque)
@@ -166,6 +166,8 @@ public sealed class PhysicsSystem : EntitySystem, IDisposable
         Comp<PhysicsBodyComponent>(uid).AngularVelocity = velocity;
         if (TryBody(uid, out var body)) body.AngularVelocity = velocity;
     }
+
+    public bool IsAwake(EntityUid uid) => TryBody(uid, out var body) && body.Awake;
 
     public float GetMass(EntityUid uid) => TryBody(uid, out var body) ? body.Mass : 0f;
 

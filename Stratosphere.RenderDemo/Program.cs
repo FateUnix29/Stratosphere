@@ -124,8 +124,11 @@ if (DoPhysics)
         var body = pWorld.CreateBody(new BodySettings { Position = new Vector3d(-0.6, 0, 0) });
         var dynamicBox = body.AddBox(new Vector3(1f, 0.5f, 0.1f), settings: new ShapeSettings { Density = 1f, Friction = 1f });
 
+        var fuckassGravity = world.Spawn("empty");
+
         ulong step = 0;
         bool said = false;
+        bool said2 = false;
 
         const ulong RIDE_START = 150;
         const ulong RIDE_DURATION = 5;
@@ -160,6 +163,13 @@ if (DoPhysics)
                     if (!said) { log.Warning("Resomi is going for a wild ride."); said = true; }
                     //body.ApplyForce(new Vector3(1.4f, 1f, 2f));
                     body.ApplyForceAt(new Vector3(5f, 5f, -15f), body.Position + new Vector3d(0.25, 0.25, 0.25));
+                }
+                if (step > RIDE_START+50)
+                {
+                    if (!said2) {
+                        log.Warning("...Except gravity gets in the way! I am evil.");
+
+                    }
                 }
             }
             log.Debug("Physics thread is quitting.");
