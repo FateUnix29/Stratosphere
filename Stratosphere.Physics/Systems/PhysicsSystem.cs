@@ -174,6 +174,7 @@ public sealed class PhysicsSystem : EntitySystem, IDisposable
     }
 
     public bool IsAwake(EntityUid uid) => TryBody(uid, out var body) && body.Awake;
+    public bool SetAwake(EntityUid uid, bool value) { if (!TryBody(uid, out var body)) { return false; } body.Awake = value; return true; }
 
     public float GetMass(EntityUid uid) => TryBody(uid, out var body) ? body.Mass : 0f;
 

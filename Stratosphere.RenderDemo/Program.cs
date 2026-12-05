@@ -12,11 +12,15 @@ using Stratosphere.Rendering.OpenGL;
 using Stratosphere.Rendering.Systems;
 using Stratosphere.Rendering.Text;
 using Stratosphere.Physics;
+using Stratosphere.Physics.Components;
+using Stratosphere.Core.ECS.Systems;
+using Stratosphere.Physics.Systems;
 
 const float Zoom = 12f;
 const float ArtPixelsPerUnit = 32f;
 const bool DoPhysics = true;
 const bool Ad = false;
+const bool ResomiTextPrint = true;
 string assets = Path.Combine(AppContext.BaseDirectory, "Assets");
 
 using var logs = new LogManager { DefaultLevel = LogLevel.Debug };
@@ -56,6 +60,7 @@ prototypes.Resolve();
 
 var world = new World(prototypes, logs);
 world.AddSystemsFromAssembly(typeof(RenderSystem).Assembly);
+world.AddSystemsFromAssembly(typeof(PhysicsSystem).Assembly);
 world.InitializeSystems();
 
 var renderer = world.GetSystem<RenderSystem>();
@@ -90,95 +95,97 @@ log.Info($"Showing at {Zoom} zoom! Close the window to quit.");
 
 var clock = Stopwatch.StartNew();
 double last = clock.Elapsed.TotalSeconds;
+double nextStatus = double.MaxValue;
+
+var resText = world.CreateBasic();
+
+if (ResomiTextPrint)
+    world.Add(resText, new TextComponent { Text = $"{resT.LocalPosition} : {resT.Cell}", Font = "32px", PixelsPerUnit = 96f, Color = Color.White, Scale = new Vector2(0.17f, 0.17f) });
 
 if (DoPhysics)
 {
-    /* but im evil. and i want more. */
-    var floor = world.Spawn("tandenian"); /* IF IT WORKS IT WORKS OK */
-    var floorT = world.Get<TransformComponent>(floor);
-    var floorTStartingRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(0), float.DegreesToRadians(90));
-    floorT.LocalPosition = new Vector3d(0, -1, 0);
-    floorT.LocalRotation = floorTStartingRotation;
-    var floorS = world.Get<SpriteComponent>(floor);
-    floorS.Scale = new Vector2(1, 5);
+    var gravityVolume = world.CreateBasic();
+    world.Add(gravityVolume, new GravityVolumeComponent
+    {
+        Shape = GravityShape.Box,
+        HalfExtents = new Vector3(100f,100f,100f),
+        Direction = new Vector3(0,-1f,0),
+        Strength = 4f
+    });
 
-    const float STEPS_PER_SECOND = 60.0f;
+    var floor = world.CreateBasic();
+    world.Get<TransformComponent>(floor).LocalPosition = new Vector3d(0,-1,0);
+    world.Add(floor, new PhysicsBodyComponent
+    {
+        Kind = BodyKind.Static,
+        Shapes = { new PhysicsShapeData { Kind = PhysicsShapeKind.Box, HalfExtents = new Vector3(1f, 0.25f, 0.001f) } }
+    });
 
-    const float PHYSICS_TIME_STEP = 1.0f/STEPS_PER_SECOND;
-    //const float PHYSICS_TIME_STEP = 1.0f/0.5f;
-    //const float PHYSICS_TIME_STEP = 1.0f/20.0f;
-    const int SUBSTEP_COUNT = 4;
+    var floorSprite = world.Spawn("tandenian"); /* IF IT WORKS IT WORKS OK */
+    var transforms = world.GetSystem<TransformSystem>();
+    transforms.SetParent(floorSprite, floor, keepWorldPose: false);
+    world.Get<TransformComponent>(floorSprite).LocalPosition = new Vector3d(0, 0, 0);
+    world.Get<TransformComponent>(floorSprite).LocalRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(0), float.DegreesToRadians(90));
+    world.Get<SpriteComponent>(floorSprite).Scale = new Vector2(1, 5);
 
-    unsafe {
-        var pWorld = new PhysicsWorld(new Vector3(0f, -2f, 0f));
-        var floorRotation = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(0), float.DegreesToRadians(0), float.DegreesToRadians(0));
+    world.Add(resomi, new PhysicsBodyComponent
+    {
+        Kind = BodyKind.Dynamic,
+        Shapes = { new PhysicsShapeData { Kind = PhysicsShapeKind.Box, HalfExtents = new Vector3(1f, 0.5f, 0.1f), Density = 1f, Friction = 1f } },
+        //LinearDamping = 0.1f,
+        //AngularDamping =0.1f
+    });
+    resT.LocalPosition = new Vector3d(-0.6, 0, 0);
+    resT.LocalRotation = Quaternion.Identity;
 
-        var ground = pWorld.CreateBody(new BodySettings
-        {
-            Kind = BodyKind.Static,
-            Position = new Vector3d(0, -1, 0),
-            Rotation = floorRotation
-        });
-        var groundBox = ground.AddBox(new Vector3(1f, 0.25f, 0.001f));
+    const float RIDE_START = 2.5f;
+    const float RIDE_DURATION = 5f / 60f;
+    const float GRAV_2_START = 3.5f;
 
-        var body = pWorld.CreateBody(new BodySettings { Position = new Vector3d(-0.6, 0, 0) });
-        var dynamicBox = body.AddBox(new Vector3(1f, 0.5f, 0.1f), settings: new ShapeSettings { Density = 1f, Friction = 1f });
+    float simulated = 0f;
+    bool said = false;
+    bool said2 = false;
+    var physics = world.GetSystem<PhysicsSystem>();
 
-        var fuckassGravity = world.Spawn("empty");
+    physics.BeforeStep += dt =>
+    {
+        simulated += dt;
+        if (simulated < RIDE_START || simulated >= RIDE_START + RIDE_DURATION) return;
+        if (!said) { log.Warning("Resomi is going for a wild ride."); said = true; }
+        var force = new Vector3(5f, 5f, -15f);
+        var offset = new Vector3(0.25f,0.25f,0.25f);
+        //physics.ApplyForceAt(resomi, force, transforms.GetExactPose(resomi).Position + offset);
+    };
 
-        ulong step = 0;
-        bool said = false;
-        bool said2 = false;
+    physics.BeforeStep += dt =>
+    {
+        if (simulated < GRAV_2_START) return;
 
-        const ulong RIDE_START = 150;
-        const ulong RIDE_DURATION = 5;
-
-        var physicsThread = new Thread(() =>
-        {
-            while (!backend!.CloseRequested)
+        if (!said2) {
+            log.Warning("...But gravity gets in the way!"); /* evil. */
+            world.QueueDestroy(floor);
+            world.Remove<GravityVolumeComponent>(gravityVolume);
+            world.Add(gravityVolume, new GravityVolumeComponent
             {
-                pWorld.Step(PHYSICS_TIME_STEP, SUBSTEP_COUNT);
+                Shape = GravityShape.Sphere,
+                Mode = GravityMode.Radial,
+                Radius = 150f,
+                Falloff = 2,
+                FalloffReference = 0.07f,
+                Strength = 10f,
+                FalloffMinDistance = 0f
+            });
+            resT.LocalPosition = new Vector3d(-1,0,0);
+            said2 = true;
+            //physics.ApplyTorque(resomi, new Vector3(0f, 0f, 5f));
+        }
+        if (simulated > GRAV_2_START + 1 && !physics.IsAwake(resomi)) physics.SetAwake(resomi, true); /* stop falling asleep you narcoleptic */
+    };
 
-                var pos = body.Position;
-                var rot = body.Rotation;
-
-                var floorPos = ground.Position;
-
-                resT.LocalPosition = pos;
-                resT.LocalRotation = rot;
-
-                floorT.LocalPosition = floorPos;
-
-                //var floorRot = Box3DNative.b3Body_GetRotation(groundId); floorT.LocalRotation = new Quaternion(floorRot.v.x, floorRot.v.y, floorRot.v.z, floorRot.s);
-                floorT.LocalRotation = Quaternion.Concatenate(floorTStartingRotation, ground.Rotation); // aha. yes. better.
-
-                if (step % STEPS_PER_SECOND == 0)
-                    log.Debug($"RESOMI STATUS... pos: {resT.LocalPosition}, rot: {resT.LocalRotation}");
-
-                step++;
-                Thread.Sleep(TimeSpan.FromSeconds(PHYSICS_TIME_STEP));
-
-                if (step > RIDE_START && step < RIDE_START+RIDE_DURATION)
-                {
-                    if (!said) { log.Warning("Resomi is going for a wild ride."); said = true; }
-                    //body.ApplyForce(new Vector3(1.4f, 1f, 2f));
-                    body.ApplyForceAt(new Vector3(5f, 5f, -15f), body.Position + new Vector3d(0.25, 0.25, 0.25));
-                }
-                if (step > RIDE_START+50)
-                {
-                    if (!said2) {
-                        log.Warning("...Except gravity gets in the way! I am evil.");
-
-                    }
-                }
-            }
-            log.Debug("Physics thread is quitting.");
-            pWorld.Dispose();
-        });
-        physicsThread.Start();
-    }
+    nextStatus = clock.Elapsed.TotalSeconds + 1;
 }
 
+var transforms_ = world.GetSystem<TransformSystem>();
 
 while (!backend!.CloseRequested)
 {
@@ -189,6 +196,24 @@ while (!backend!.CloseRequested)
     double now = clock.Elapsed.TotalSeconds;
     world.Tick((float)(now - last));
     last = now;
+
+    if (now >= nextStatus)
+    {
+        log.Debug($"RESOMI STATUS... pos: {resT.LocalPosition}, rot: {resT.LocalRotation}, {world.GetSystem<PhysicsSystem>().IsAwake(resomi)}");
+        nextStatus = now + 1;
+    }
+
+    var (resPos, resRot) = transforms_.GetExactPose(resomi);
+    transforms_.SetExactPose(eye, resPos+new Vector3d(0, 0, 1), Quaternion.Identity);
+
+    if (ResomiTextPrint)
+    {
+        transforms_.SetExactPose(resText, new WorldPosition(
+            resT.Cell,
+            resT.LocalPosition + Vector3d.Rotate(resRot, new Vector3d(0, -0.5, 0))
+        ), resRot);
+        world.Get<TextComponent>(resText).Text = $"{resT.LocalPosition} : {resT.Cell}";
+    }
 
     renderer.Render();
 }
