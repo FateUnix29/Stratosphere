@@ -143,6 +143,12 @@ public sealed class PhysicsSystem : EntitySystem, IDisposable
         body.ApplyForce(force,wake); return true;
     }
 
+    public bool ApplyForceAt(EntityUid uid, Vector3 force, WorldPosition point, bool wake = true)
+    {
+        if (!TryBody(uid, out var body) || _tracked[uid].Group is not { } group) return false;
+        body.ApplyForceAt(force, group.ToLocal(point), wake); return true;
+    }
+
     public bool ApplyTorque(EntityUid uid, Vector3 torque)
     {
         if (!TryBody(uid, out var body)) return false;
