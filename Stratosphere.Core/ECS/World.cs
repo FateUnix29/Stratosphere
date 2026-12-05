@@ -176,6 +176,23 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Create a basic entity with the initial components you'd get from a blank prototype.
+    /// </summary>
+    public EntityUid CreateBasic()
+    {
+        ForbidInParallel("Creating an entity (empty/basic)");
+        EntityUid uid = CreateEntity();
+        List<IComponent> added = new();
+        MetadataComponent meta = new();
+        TransformComponent transform = new();
+        AddRaw(uid,meta); added.Add(meta);
+        AddRaw(uid,transform); added.Add(transform);
+        foreach (var component in added) component.LifeStatus = ComponentLifeStatus.Started;
+        foreach (var component in added) RaiseLifecycle<ComponentStartup>(uid,component);
+        return uid;
+    }
+
+    /// <summary>
     /// True if this ID refers to an alive/existing entity.
     /// </summary>
     public bool Exists(EntityUid entity) => _alive.Contains(entity);
