@@ -1,24 +1,6 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
 using SharpFont;
-
-/*
- * !+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!
- * ++ **                           URGENT TODO, DO NOT FORGET                          ** ++
- * !+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!+!
- *
- * Text currently only works on Linux. On Windows systems, every single attempt to load a font dies RIGHT HERE.
- * Windows players get no text.
- *
- * Missing:
- * `freetype6.dll` as native binary next to executable.
- * On Linux systems, the system provides FreeType.
- * On Windows, not so much.
- * It can't be any FreeType. Stock will not work. SharpFont assumes FreeType integer types (FT_Pos, FT_Long, FT_ULong, F26Dot6, FT_Fixed) are 64 bits on 64-bit platforms.
- * Unfortunately, Microsoft is a fucking psychopath, they are very volatile and very hard to work with.
- * On 64-bit Windows systems, a `long` is still 32-bit. Every single struct would be read at the wrong offsets. Amazing, isn't it? Nature is beautiful.
- * RobustToolbox solves this with a FreeType fork that just makes a two-line header patch that makes things __int64 on Windows. Use that one instead.
- *
- * For the time being, though, Windows players forgot how to read. Please give them lessons on how to read.
- */
 
 internal static class FreeTypeLibrary
 {
@@ -26,19 +8,71 @@ internal static class FreeTypeLibrary
     private static readonly Lazy<Library> Shared = new(Create, LazyThreadSafetyMode.ExecutionAndPublication);
 
     public static Library Instance => Shared.Value;
+    public static string? ExtraSearchPath { get; set; }
+    private static bool _resolverSet;
 
     private static Library Create()
     {
-        try { return new Library(); }
+        try
+        {
+            EnsureResolver();
+            return new Library();
+        }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         { throw new InvalidOperationException(MissingAdvice(), e); }
+    }
+
+    private static void EnsureResolver()
+    {
+        if (_resolverSet) return;
+        _resolverSet = true;
+        try { NativeLibrary.SetDllImportResolver(typeof(Library).Assembly, Resolve); }
+        catch (InvalidOperationException) { /* someone beat us to it, and so be it. */ }
+    }
+
+    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (!name.Contains("freetype", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
+
+        var handle = TryLoad(Candidates(), SearchFolders());
+        if (handle != IntPtr.Zero) return handle;
+
+        /* Not bundled. Linux, do your thing. */
+        if (!OperatingSystem.IsWindows())
+            foreach (var file in Candidates())
+                if (NativeLibrary.TryLoad(file, out handle)) return handle;
+
+        return IntPtr.Zero; /* .NET take the wheel */
+    }
+
+    internal static string[] Candidates() => OperatingSystem.IsWindows() ? new[] { "freetype6.dll" } : new[] { "libfreetype.so.6", "libfreetype.so" };
+
+    internal static List<string> SearchFolders()
+    {
+        var folders = new List<string>();
+        if (ExtraSearchPath != null) folders.Add(ExtraSearchPath);
+        if (Environment.GetEnvironmentVariable("STRATOSPHERE_NATIVES") is { Length: > 0 } env) folders.Add(env);
+        folders.Add(AppContext.BaseDirectory);
+        folders.Add(Path.Combine(AppContext.BaseDirectory, "runtimes", OperatingSystem.IsWindows() ? "win-x64" : "linux-x64", "native"));
+        return folders;
+    }
+
+    internal static IntPtr TryLoad(IEnumerable<string> files, IEnumerable<string> folders)
+    {
+        foreach (var folder in folders)
+            foreach (var file in files)
+            {
+                var path = Path.Combine(folder, file);
+                if (File.Exists(path) && NativeLibrary.TryLoad(path, out var handle)) return handle;
+            }
+        return IntPtr.Zero;
     }
 
     internal static string MissingAdvice()
     {
         if (OperatingSystem.IsWindows())
             return "FreeType could not be loaded due to a missing `freetype6.dll`. It must also be the Space Wizards build of FreeType, not stock. "
-            + "Refer to the TODO in FreeTypeLibrary.cs. "
+            + "Build it with `natives/build.sh freetype win-x64 <stage>` and put runtimes/win-x64/native/freetype6.dll next to the executable, or point STRATOSPHERE_NATIVES at the directory holding it. "
             + "Also, this is entirely Microsoft's fault. Blame them.";
 
         if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
@@ -55,6 +89,6 @@ internal static class FreeTypeLibrary
         }
 
         return "FreeType could not be loaded, and nothing has been set up for your platform. Sincerely, how did you make it here? Unless you're a mac user. That might do it. "
-        + "See the TODO in FreeTypeLibrary.cs, and create an issue on our repository stating your platform.";
+        + "Create an issue on our repository stating your platform.";
     }
 }
