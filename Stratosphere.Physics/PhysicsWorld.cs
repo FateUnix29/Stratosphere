@@ -82,6 +82,47 @@ public sealed class PhysicsWorld : IDisposable
         return true;
     }
 
+    public unsafe void ReadEvents(PhysicsEventBuffer into)
+    {
+        ThrowIfDisposed();
+        var contacts = Box3DNative.b3World_GetContactEvents(_id);
+        for (int i = 0; i < contacts.beginCount; i++) into.ContactBegin.Add(
+            new ContactTouch(
+                new PhysicsShape(contacts.beginEvents[i].shapeIdA),
+                new PhysicsShape(contacts.beginEvents[i].shapeIdB)
+            )
+        );
+
+        for (int i = 0; i < contacts.endCount; i++) into.ContactEnd.Add(
+            new ContactTouch(
+                new PhysicsShape(contacts.endEvents[i].shapeIdA),
+                new PhysicsShape(contacts.endEvents[i].shapeIdB)
+            )
+        );
+
+        for (int i = 0; i < contacts.hitCount; i++)
+        {
+            ref var hit = ref contacts.hitEvents[i];
+            into.Hits.Add(new ContactHit(new PhysicsShape(hit.shapeIdA), new PhysicsShape(hit.shapeIdB), hit.point.ToVector3d(), hit.normal.ToVector3(), hit.approachSpeed));
+        }
+
+        var sensors = Box3DNative.b3World_GetSensorEvents(_id);
+
+        for (int i = 0; i < sensors.beginCount; i++) into.SensorBegin.Add(
+            new SensorTouch(
+                new PhysicsShape(sensors.beginEvents[i].sensorShapeId),
+                new PhysicsShape(sensors.beginEvents[i].visitorShapeId)
+            )
+        );
+
+        for (int i = 0; i < sensors.endCount; i++) into.SensorEnd.Add(
+            new SensorTouch(
+                new PhysicsShape(sensors.endEvents[i].sensorShapeId),
+                new PhysicsShape(sensors.endEvents[i].visitorShapeId)
+            )
+        );
+    }
+
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     public void Dispose()

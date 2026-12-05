@@ -41,6 +41,13 @@ public record struct ShapeSettings
     /// <summary> Sensor bodies detect overlaps from collisions, but don't apply collision forces. </summary>
     public bool IsSensor = false;
 
+    /// <summary> Report when this shape begins and stops touching another shape (StartCollideEvent and EndCollideEvent). This costs, off by default. </summary>
+    public bool ContactEvents = false;
+    /// <summary> Report hard impacts (CollisionHitEvent). Either shape can have it to catch it. </summary>
+    public bool HitEvents = false;
+    /// <summary> Let sensors see this shape (SensorEnteredEvent, SensorExitedEvent). Sensors themselves will always report. </summary>
+    public bool SensorEvents = false;
+
     public ShapeSettings() { }
 }
 

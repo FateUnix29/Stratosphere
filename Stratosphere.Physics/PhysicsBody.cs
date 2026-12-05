@@ -106,6 +106,9 @@ public readonly struct PhysicsBody : IEquatable<PhysicsBody>
         def.baseMaterial.friction = s.Friction;
         def.baseMaterial.restitution = s.Restitution;
         def.isSensor = s.IsSensor;
+        def.enableContactEvents = s.ContactEvents;
+        def.enableHitEvents = s.HitEvents;
+        def.enableSensorEvents = s.SensorEvents || s.IsSensor;
         return def;
     }
 

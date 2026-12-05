@@ -35,6 +35,15 @@ public sealed class PhysicsShapeData
     /// <summary> Detects a collision/overlap instead of applying forces to prevent it. </summary>
     [DataField("sensor")] public bool Sensor;
 
+    /// <summary> Report when this shape begins and stops touching another shape (StartCollideEvent and EndCollideEvent). This costs, off by default. </summary>
+    [DataField("contactEvents")] public bool ContactEvents;
+
+    /// <summary> Report hard impacts (CollisionHitEvent). Either shape can have it to catch it. </summary>
+    [DataField("hitEvents")] public bool HitEvents;
+
+    /// <summary> Let sensors see this shape (SensorEnteredEvent, SensorExitedEvent). Sensors themselves will always report. </summary>
+    [DataField("sensorEvents")] public bool SensorEvents;
+
     internal float BoundingRadius() => Kind switch
     {
         PhysicsShapeKind.Box     => Center.Length() + HalfExtents.Length(),

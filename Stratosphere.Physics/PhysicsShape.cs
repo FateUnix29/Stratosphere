@@ -10,6 +10,12 @@ public readonly struct PhysicsShape : IEquatable<PhysicsShape>
 
     public bool IsValid => Id.index1 != 0 && Box3DNative.b3Shape_IsValid(Id);
 
+    /// <summary>
+    /// Number that's theoretically different for every single shape that has ever lived in the same exact world. Stays the same after shape destruction.
+    /// Fit for dict keys.
+    /// </summary>
+    public ulong Key => ((ulong)Id.world0<<48)|((ulong)Id.generation<<32)|(uint)Id.index1;
+
     public PhysicsBody Body => new(Box3DNative.b3Shape_GetBody(Id));
 
     public float Friction { set => Box3DNative.b3Shape_SetFriction(Id, value); }
