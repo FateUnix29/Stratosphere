@@ -86,7 +86,8 @@ public sealed partial class GravitySystem : EntitySystem
             {
                 var distance = offset.Magnitude;
                 if (distance < 1e-9) continue; /* hm. uh. nowhere. is down. */
-                var toward = offset * (-volume.Strength / distance);
+                var strength = Strength(volume, distance);
+                var toward = offset * (-strength / distance);
                 pull = new Vector3((float) toward.X, (float) toward.Y, (float) toward.Z);
             }
 
@@ -97,6 +98,15 @@ public sealed partial class GravitySystem : EntitySystem
         }
 
         return total;
+    }
+
+    private static double Strength(GravityVolumeComponent volume, double distance)
+    {
+        if (volume.Falloff == 0f) return volume.Strength;
+        var reference = Math.Max(volume.FalloffReference, 1e-6f);
+        var effective = Math.Max(distance, Math.Max(volume.FalloffMinDistance, 1e-6f));
+        var strength = volume.Strength * Math.Pow(effective / reference, -volume.Falloff);
+        return double.IsFinite(strength) ? Math.Clamp(strength, -float.MaxValue, float.MaxValue) : 0.0;
     }
 
     private static bool Inside(GravityVolumeComponent volume, Vector3d relative, out Vector3d offset)
