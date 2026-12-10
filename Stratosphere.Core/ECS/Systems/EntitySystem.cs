@@ -109,9 +109,17 @@ public abstract partial class EntitySystem : IEntitySystem
     	where TEvent : struct, IEvent
     	=> World.SubscribeLocalEvent(handler);
 
-    protected void RaiseLocalEvent<TEvent>(EntityUid entity, ref TEvent args) where TEvent : struct, IEvent
-    	=> World.RaiseLocalEvent(entity, ref args);
+	protected void SubscribeLocalEvent<TEvent>(BroadcastEventHandler<TEvent> handler) where TEvent : struct, IEvent
+		=> World.SubscribeLocalEvent(handler);
 
-	protected void RaiseLocalEvent<TEvent>(EntityUid entity, TEvent args) where TEvent : struct, IEvent
-		=> World.RaiseLocalEvent(entity, args);
+    protected void RaiseLocalEvent<TEvent>(EntityUid entity, ref TEvent args, bool broadcast = false) where TEvent : struct, IEvent
+    	=> World.RaiseLocalEvent(entity, ref args, broadcast);
+
+	protected void RaiseLocalEvent<TEvent>(EntityUid entity, TEvent args, bool broadcast = false) where TEvent : struct, IEvent
+		=> World.RaiseLocalEvent(entity, args, broadcast);
+
+	protected void RaiseLocalEvent<TEvent>(ref TEvent args) where TEvent : struct, IEvent
+		=> World.RaiseLocalEvent(ref args);
+	protected void RaiseLocalEvent<TEvent>(TEvent args) where TEvent : struct, IEvent
+		=> World.RaiseLocalEvent(args);
 }

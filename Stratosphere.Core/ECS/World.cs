@@ -154,14 +154,26 @@ public sealed partial class World
         where TEvent : struct, IEvent
         => _events.Subscribe(handler);
 
-	public void RaiseLocalEvent<TEvent>(EntityUid entity, ref TEvent args) where TEvent : struct, IEvent
+    internal void SubscribeLocalEvent<TEvent>(BroadcastEventHandler<TEvent> handler) where TEvent : struct, IEvent
+        => _events.SubscribeBroadcast(handler);
+
+	public void RaiseLocalEvent<TEvent>(EntityUid entity, ref TEvent args, bool broadcast = false) where TEvent : struct, IEvent
     {
         ForbidInParallel("Raising an event");
         _events.Raise(entity, ref args);
+        if (broadcast) _events.RaiseBroadcast(ref args);
     }
 
-	public void RaiseLocalEvent<TEvent>(EntityUid entity, TEvent args) where TEvent : struct, IEvent
-        => RaiseLocalEvent(entity, ref args);
+	public void RaiseLocalEvent<TEvent>(EntityUid entity, TEvent args, bool broadcast = false) where TEvent : struct, IEvent
+        => RaiseLocalEvent(entity, ref args, broadcast);
+
+    public void RaiseLocalEvent<TEvent>(ref TEvent args) where TEvent : struct, IEvent
+    {
+        ForbidInParallel("Raising an event");
+        _events.RaiseBroadcast(ref args);
+    }
+
+    public void RaiseLocalEvent<TEvent>(TEvent args) where TEvent : struct, IEvent => RaiseLocalEvent(ref args);
 
 
     /// <summary>

@@ -19,7 +19,28 @@ internal sealed class EventBus
 	        _subscriptions.Add(typeof(TEvent), existing);
 	    }
 
-	    ((List<EventSubscription<TEvent>>) existing).Add(new ComponentEventSubscription<TComp, TEvent>(handler));
+	    ((List<EventSubscription<TEvent>>)existing).Add(new ComponentEventSubscription<TComp, TEvent>(handler));
+	}
+
+	private readonly Dictionary<Type, object> _broadcasts = new();
+
+	public void SubscribeBroadcast<TEvent>(BroadcastEventHandler<TEvent> handler) where TEvent : struct, IEvent
+	{
+		if (!_broadcasts.TryGetValue(typeof(TEvent), out var existing))
+		{
+			existing = new List<BroadcastEventHandler<TEvent>>();
+			_broadcasts.Add(typeof(TEvent), existing);
+		}
+
+		((List<BroadcastEventHandler<TEvent>>)existing).Add(handler);
+	}
+
+	public void RaiseBroadcast<TEvent>(ref TEvent args) where TEvent : struct, IEvent
+	{
+		if (!_broadcasts.TryGetValue(typeof(TEvent), out var existing)) return;
+		var list = (List<BroadcastEventHandler<TEvent>>)existing;
+		int count = list.Count;
+		for (int i = 0; i < count; i++) list[i](ref args);
 	}
 
 	public void Raise<TEvent>(EntityUid entity, ref TEvent args) where TEvent : struct, IEvent
@@ -29,8 +50,7 @@ internal sealed class EventBus
 		var list = (List<EventSubscription<TEvent>>)existing;
 
 		int count = list.Count;
-		for (int i = 0; i < count; i++)
-			list[i].Invoke(_world, entity, ref args);
+		for (int i = 0; i < count; i++) list[i].Invoke(_world, entity, ref args);
 	}
 
 	/// <summary>
