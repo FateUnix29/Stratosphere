@@ -15,34 +15,24 @@ internal static class FreeTypeLibrary
     {
         try
         {
-            EnsureResolver();
+            PreloadNative();
             return new Library();
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         { throw new InvalidOperationException(MissingAdvice(), e); }
     }
 
-    private static void EnsureResolver()
+    private static void PreloadNative()
     {
         if (_resolverSet) return;
         _resolverSet = true;
-        try { NativeLibrary.SetDllImportResolver(typeof(Library).Assembly, Resolve); }
-        catch (InvalidOperationException) { /* someone beat us to it, and so be it. */ }
-    }
 
-    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath)
-    {
-        if (!name.Contains("freetype", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
+        /* Loaded into the process by full path. SharpFont looks the library up by name later and finds it already there. */
+        if (TryLoad(Candidates(), SearchFolders()) != IntPtr.Zero) return;
 
-        var handle = TryLoad(Candidates(), SearchFolders());
-        if (handle != IntPtr.Zero) return handle;
-
-        /* Not bundled. Linux, do your thing. */
         if (!OperatingSystem.IsWindows())
             foreach (var file in Candidates())
-                if (NativeLibrary.TryLoad(file, out handle)) return handle;
-
-        return IntPtr.Zero; /* .NET take the wheel */
+                if (NativeLibrary.TryLoad(file, out _)) return;
     }
 
     internal static string[] Candidates() => OperatingSystem.IsWindows() ? new[] { "freetype6.dll" } : new[] { "libfreetype.so.6", "libfreetype.so" };
