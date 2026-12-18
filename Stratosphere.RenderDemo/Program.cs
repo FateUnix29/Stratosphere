@@ -33,7 +33,7 @@ string fontPath;
 try { fontPath = args.Length > 0 ? args[0] : SystemFonts.Require(SystemFonts.CommonSans); }
 catch (FileNotFoundException e) { log.Error(e.Message); return 1; }
 log.Info($"Using font {fontPath}");
-if (OperatingSystem.IsWindows()) log.Fatal("microsoft detected. you're fucked");
+if (OperatingSystem.IsWindows()) log.Fatal("microsoft detected. there's an 11/10 chance the next call is going to fail.");
 using var ttf = TtfFont.FromFile(fontPath);
 
 GLBackend? backend = null;
