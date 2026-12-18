@@ -25,9 +25,17 @@ public sealed partial class World
     private readonly EventBus _events;
 
     private long _nextId = 1;
+
+    /// <summary> Where entites on this side start counting on a client, in order to stay clear of the server's numbers. Zero, if not a client. </summary>
+    public long LocalIdStart { get; private set; }
+
+    /// <summary> Everything networking needs to know what was removed since, if anything has asked. </summary>
+    internal ChangeHistory? History { get; private set; }
     public GameTick CurTick { get; private set; } = GameTick.Zero;
 
     public int EntityCount => _alive.Count;
+
+    public PrototypeManager Prototypes => _prototypes;
 
     public LogManager Logs { get; }
     private readonly Sawmill _log;
@@ -187,6 +195,58 @@ public sealed partial class World
         return uid;
     }
 
+    /// <summary> Create an entity with a specific uid, used for creating entities the server says now exist. Pretty much only useful for replication. </summary>
+    internal bool CreateEntityWithUid(EntityUid uid)
+    {
+        ForbidInParallel("Creating an entity");
+        if (!uid.IsValid()) throw new ArgumentException($"{uid} isn't a valid entity id.", nameof(uid));
+        return _alive.Add(uid);
+    }
+
+    /// <summary>
+    /// Makes entities on this side count up from <paramref name="start"/> from this point onward, in order to prevent collisions with the server's IDs.
+    /// A client should set this up before anything else happens.
+    /// </summary>
+    public void ReserveLocalIds(long start)
+    {
+        if (_nextId > start && LocalIdStart == 0) throw new InvalidOperationException($"Entities up to {_nextId-1} were already made, which is past {start}.");
+        LocalIdStart = start;
+        _nextId = Math.Max(_nextId, start);
+    }
+
+    /// <summary> Every alive entity. Not for per-frame use. </summary>
+    public IReadOnlyCollection<EntityUid> AllEntities => _alive;
+
+    /// <summary> Marks a component as modified this tick, so replication picks it up. Use after writing to networked components' fields. </summary>
+    public void Dirty(IComponent component) => component.LastModifiedTick = CurTick;
+
+    internal void TrackChanges(Func<Type, bool> isNetworked) => History ??= new ChangeHistory(isNetworked) { Horizon = CurTick };
+    public void PruneHistory(GameTick before) => History?.Prune(before);
+    internal bool TryGetBoxed(EntityUid entity, Type type, [NotNullWhen(true)] out IComponent? component)
+    {
+        if (_stores.TryGetValue(type, out var store)) return store.TryGetBoxed(entity, out component);
+        component = null; return false;
+    }
+
+    /// <summary> Everything of this type, as well as its owner. </summary>
+    internal IEnumerable<(EntityUid Owner, IComponent Component)> AllOfType(Type type)
+    {
+        if (!_stores.TryGetValue(type, out var store)) yield break;
+        for (int i = 0; i < store.Count; i++)
+            if (store.TryGetBoxed(store.OwnerAt(i), out var component))
+                yield return (store.OwnerAt(i), component);
+    }
+
+    /// <summary> Adds several components made outside of the world in one single chunk, so all of them are there before they hear the others starting. </summary>
+    internal void AddBatch(EntityUid entity, IReadOnlyList<IComponent> components)
+    {
+        ForbidInParallel("Adding components");
+        RequireExists(entity);
+        foreach (var component in components) AddRaw(entity, component);
+        foreach (var component in components) component.LifeStatus = ComponentLifeStatus.Started;
+        foreach (var component in components) RaiseLifecycle<ComponentStartup>(entity, component);
+    }
+
     /// <summary>
     /// Create a basic entity with the initial components you'd get from a blank prototype.
     /// </summary>
@@ -282,6 +342,10 @@ public sealed partial class World
         ForbidInParallel("Destroying an entity");
         if (!_alive.Remove(entity)) return;
 
+        if (History != null)
+            foreach (var component in GetComponents(entity))
+                if (History.IsNetworked(component.GetType())) { History.Deleted.Add((CurTick,entity)); break; }
+
         List<IComponent>? stopping = null;
         foreach (var component in GetComponents(entity))
         {
@@ -327,6 +391,7 @@ public sealed partial class World
         RequireExists(entity);
         GetOrCreateStore<T>().Add(entity, component);
         component.CreationTick = CurTick;
+        component.LastModifiedTick = CurTick;
         component.LifeStatus = ComponentLifeStatus.Started;
         RaiseLifecycle<ComponentStartup>(entity, component);
         return component;
@@ -384,6 +449,7 @@ public sealed partial class World
 
         if (!store.Remove(entity, out var removed)) return false;
         removed.LifeStatus = ComponentLifeStatus.Deleted;
+        if (History != null && History.IsNetworked(type)) History.Removed.Add((CurTick, entity, type));
         return true;
     }
 
@@ -454,7 +520,7 @@ public sealed partial class World
 
 
 
-    private void RaiseLifecycle<TEvent>(EntityUid entity, IComponent component) where TEvent : struct, IEvent
+    internal void RaiseLifecycle<TEvent>(EntityUid entity, IComponent component) where TEvent : struct, IEvent
     {
         var args = default(TEvent);
         _events.RaiseForComponent(entity, component.GetType(), ref args);
@@ -484,6 +550,28 @@ public sealed partial class World
 
         store.AddBoxed(entity, component);
         component.CreationTick = CurTick;
+        component.LastModifiedTick = CurTick;
         component.LifeStatus = ComponentLifeStatus.Added;
+    }
+}
+
+
+/// <summary> What vanished and what time it did. Kept only while something wants to send changes since a tick that passed. </summary>
+internal sealed class ChangeHistory
+{
+    public readonly Func<Type, bool> IsNetworked;
+    public readonly List<(GameTick Tick, EntityUid Entity)> Deleted = new();
+    public readonly List<(GameTick Tick, EntityUid Entity, Type Component)> Removed = new();
+
+    /// <summary> Changes since a tick before this one are incomplete. </summary>
+    public GameTick Horizon { get; internal set; }
+
+    public ChangeHistory(Func<Type, bool> isNetworked) { IsNetworked = isNetworked; }
+
+    public void Prune(GameTick before)
+    {
+        Deleted.RemoveAll(d => d.Tick < before);
+        Removed.RemoveAll(r => r.Tick < before);
+        if (before > Horizon) Horizon = before;
     }
 }

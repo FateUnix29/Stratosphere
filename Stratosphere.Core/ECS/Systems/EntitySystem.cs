@@ -104,6 +104,9 @@ public abstract partial class EntitySystem : IEntitySystem
     public virtual void Initialize() {}
     public virtual void Update(float deltaTime) {}
 
+	/// <summary> Marks a networked component as having changed, allowing for replication of the new state. Call after writing to its fields. </summary>
+	protected void Dirty(IComponent component) => World.Dirty(component);
+
     protected void SubscribeLocalEvent<TComp, TEvent>(ComponentEventHandler<TComp, TEvent> handler)
     	where TComp :  class,  IComponent
     	where TEvent : struct, IEvent

@@ -20,6 +20,13 @@ public abstract partial class Component : IComponent
         set => CreationTick = value;
     }
 
+    public GameTick LastModifiedTick { get; internal set; }
+    GameTick IComponent.LastModifiedTick
+    {
+        get => LastModifiedTick;
+        set => LastModifiedTick = value;
+    }
+
     /// <summary>
     /// A shallow-copy of the Component.
     /// Value fields are copied, but fields with lists, dictionaries, and the likes will still point to the same object.
@@ -30,6 +37,7 @@ public abstract partial class Component : IComponent
         var copy = (IComponent)MemberwiseClone();
         copy.LifeStatus = ComponentLifeStatus.Allocated;
         copy.CreationTick = GameTick.Zero;
+        copy.LastModifiedTick = GameTick.Zero;
         return copy;
     }
 }

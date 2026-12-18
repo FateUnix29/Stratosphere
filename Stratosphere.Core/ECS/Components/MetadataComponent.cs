@@ -1,9 +1,10 @@
 using Stratosphere.Core.ECS.Prototypes;
+using Stratosphere.Core.Networking;
 
 namespace Stratosphere.Core.ECS.Components;
 
-[RegisterComponent]
-public sealed partial class MetadataComponent : Component
+[NetworkedComponent]
+public sealed partial class MetadataComponent : Component, ICustomReplication
 {
     /* This RobustToolbox inspired stuff looks weird at first, but it's pretty clever.
        What we're doing here is allowing for individual entities to have different names, instead of being locked to the name the prototype provides. */
@@ -47,4 +48,12 @@ public sealed partial class MetadataComponent : Component
     }
 
     /* Currently, this component is only used to store per-entity name and description information. */
+
+    /* Prototype isn't a data field, so a client would otherwise forget where it came from (as well as what it's called when nothing overrides it). */
+    void ICustomReplication.WriteState(NetWriter writer, World world) => writer.WriteString(_entityPrototype?.ID ?? "");
+    void ICustomReplication.ReadState(NetReader reader, World world)
+    {
+        var id = reader.ReadString();
+        _entityPrototype = id.Length > 0 && world.Prototypes.TryIndex(id, out var prototype) ? prototype : null;
+    }
 }

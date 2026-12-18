@@ -15,8 +15,6 @@ public enum ComponentLifeStatus : byte
 /// </summary>
 public interface IComponent
 {
-    /* TODO: Networking. */
-
     ComponentLifeStatus LifeStatus { get; internal set; }
 
     /// <summary>
@@ -38,6 +36,12 @@ public interface IComponent
     /// The tick the component was created.
     /// </summary>
     GameTick CreationTick { get; internal set; }
+
+    /// <summary>
+    /// The last tick this component was said to have changed. This is what networking reads to track what needs replication.
+    /// Writing to a networked component's fields doesn't do this by itself. Call <c>Dirty</c>.
+    /// </summary>
+    GameTick LastModifiedTick { get; internal set; }
 
     /// <summary>
     /// Makes a fresh copy of this component's data, as if it'd never been added to anything.

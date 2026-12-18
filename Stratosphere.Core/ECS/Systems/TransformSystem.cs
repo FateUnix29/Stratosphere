@@ -12,7 +12,18 @@ public sealed class TransformSystem : EntitySystem
     private const int WarningDepth = 1024; /* warning log because this is concerning and potentially bad for performance. */
 
     public override void Initialize()
-        => SubscribeLocalEvent<TransformComponent, ComponentShutdown>(OnShutdown);
+    {
+        SubscribeLocalEvent<TransformComponent, ComponentShutdown>(OnShutdown);
+        SubscribeLocalEvent<TransformComponent, ComponentStateApplied>(OnStateApplied);
+    }
+
+    private void OnStateApplied(Entity<TransformComponent> ent, ref ComponentStateApplied args)
+    {
+        var wanted = ent.Comp._replicatedParent;
+        if (wanted == ent.Comp.Parent) return;
+        if (wanted.IsValid() && !TryComp<TransformComponent>(wanted, out _)) return; /* not yet here. next state. */
+        SetParent(ent, wanted, keepWorldPose: false); /* state's position already local... */
+    }
 
     private void OnShutdown(Entity<TransformComponent> ent, ref ComponentShutdown args)
     {
@@ -40,6 +51,7 @@ public sealed class TransformSystem : EntitySystem
 
             var normalized = new WorldPosition(transform.Cell, local).Normalized();
             (transform.Cell, transform.LocalPosition) = (normalized.Cell, normalized.Local);
+            Dirty(transform);
         }
     }
 
@@ -94,6 +106,7 @@ public sealed class TransformSystem : EntitySystem
             transform.Cell = position.Cell;
             transform.LocalPosition = position.Local;
             transform.LocalRotation = rotation;
+            Dirty(transform);
             return;
         }
 
@@ -101,6 +114,7 @@ public sealed class TransformSystem : EntitySystem
         var inverse = Quaternion.Conjugate(parentRotation);
         transform.LocalPosition = Vector3d.Rotate(inverse, position - parentPosition);
         transform.LocalRotation = Quaternion.Concatenate(rotation, inverse);
+        Dirty(transform);
     }
 
     public void SetWorldPose(EntityUid entity, Vector3d position, Quaternion rotation)
@@ -126,6 +140,7 @@ public sealed class TransformSystem : EntitySystem
 
         transform.Parent = newParent;
         transform.Cell = CellCoord.Zero; /* Cell only means something for roots. */
+        Dirty(transform);
 
         if (newParent.IsValid())
         {

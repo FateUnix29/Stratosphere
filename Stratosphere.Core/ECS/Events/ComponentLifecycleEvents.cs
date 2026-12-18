@@ -19,3 +19,9 @@ public struct ComponentStartup : IEvent { }
 /// The component and its siblings are still present while this is handled. The entity itself may, however, already begin to report it no longer exists.
 /// </summary>
 public struct ComponentShutdown : IEvent { }
+
+/// <summary>
+/// Raised on a component that the replicator just filled in from the server's state, regardless of if it's new or if it's changed, after every entity and component in the state has been applied.
+/// Everything the state mentions should exist by now. This is the time to look at other entities (find the parent, for example) or to refresh anything that was derived from the data.
+/// </summary>
+public struct ComponentStateApplied : IEvent { }

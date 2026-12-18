@@ -1,11 +1,12 @@
 using System.Numerics;
 using Stratosphere.Core.ECS.Prototypes;
 using Stratosphere.Core.Maths;
+using Stratosphere.Core.Networking;
 
 namespace Stratosphere.Core.ECS.Components;
 
-[RegisterComponent]
-public sealed partial class TransformComponent : Component
+[NetworkedComponent]
+public sealed partial class TransformComponent : Component, ICustomReplication
 {
     /// <summary>
     /// Position local to parent's origin, in the parent's orientation.
@@ -37,12 +38,19 @@ public sealed partial class TransformComponent : Component
     /// </summary>
     public IReadOnlyList<EntityUid> Children => _children ?? (IReadOnlyList<EntityUid>)Array.Empty<EntityUid>();
 
+    /// <summary> Who the server says the parent of this entity is. Exclusively modified by the replicator. Transform system handles resolving it. </summary>
+    internal EntityUid _replicatedParent = EntityUid.INVALID;
+
+    void ICustomReplication.WriteState(NetWriter writer, World world) => writer.WriteVarInt(Parent.Id);
+    void ICustomReplication.ReadState(NetReader reader, World world) => _replicatedParent = new EntityUid(reader.ReadVarInt());
+
     public override IComponent Clone()
     {
         /* Due to shallowcopy logic, the base implementation would hand the new entity pointers to the parent and the children. To avoid this, we nullify. */
         var copy = (TransformComponent)base.Clone();
         copy.Parent = EntityUid.INVALID;
         copy._children = null;
+        copy._replicatedParent = EntityUid.INVALID;
         return copy;
     }
 }
