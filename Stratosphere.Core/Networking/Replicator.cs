@@ -6,7 +6,7 @@ namespace Stratosphere.Core.Networking;
 
 public sealed class Replicator
 {
-    public const long DefaultLocalIdStart = 1L << 31;
+    public const long DefaultLocalIdStart = 1L << 62;
     private readonly World _world;
 
     public NetworkRegistry Registry { get; }
