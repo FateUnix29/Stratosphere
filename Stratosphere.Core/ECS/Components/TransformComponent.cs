@@ -5,6 +5,7 @@ using Stratosphere.Core.Networking;
 
 namespace Stratosphere.Core.ECS.Components;
 
+[RegisterComponent]
 [NetworkedComponent]
 public sealed partial class TransformComponent : Component, ICustomReplication
 {

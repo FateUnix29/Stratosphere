@@ -64,6 +64,7 @@ public sealed class NetReader
     {
         if (count < 0 || count > Remaining) throw new NetDecodeException($"Ran out of data to read. Wanted {count} bytes, but only {Remaining} are left.");
         var span = _data.Span.Slice(_position,count);
+        _position += count;
         return span;
     }
 
